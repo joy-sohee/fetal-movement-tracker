@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFF9F5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="태동 기록" />
+  <title>아기 태동 기록 · 소중한 움직임</title>
+  <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <script>
+    if (location.protocol === "http:" || location.protocol === "https:") {
+      var manifestLink = document.createElement("link");
+      manifestLink.rel = "manifest";
+      manifestLink.href = "manifest.json";
+      document.head.appendChild(manifestLink);
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- 상단 헤더 -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
+            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+            <circle cx="22.5" cy="14.5" r="1.4" fill="#FFF9F5" opacity="0.7" />
+          </svg>
+        </div>
+        <div class="header-titles">
+          <div class="header-title-row">
+            <h1 class="app-title" id="headerAppTitle">아기 태동 기록</h1>
+            <button type="button" class="stage-chip-btn" id="headerStageBtn" title="임신 주수 및 프로필 설정">주수 설정</button>
+          </div>
+          <p class="app-subtitle" id="todayDateLabel">오늘의 소중한 움직임</p>
+          <p class="header-elapsed" id="headerElapsedLabel">오늘 기록 대기 중</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="install-header-btn hidden" id="headerInstallBtn" aria-label="앱으로 설치하기" title="앱으로 설치하기">
+          <span>앱 설치</span>
+        </button>
+        <button type="button" class="session-pill hidden" id="activeSessionPill" aria-label="진행 중인 10회 측정으로 이동">
+          <span class="pulse-dot"></span>
+          <span id="pillSessionText">10회 측정 중 0/10</span>
+        </button>
+        <button type="button" class="widget-header-btn" id="headerWidgetPopoutBtn" aria-label="독립 미니 위젯 창 띄우기" title="미니 위젯 창 띄우기">
+          <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
+            <rect x="9.5" y="9.5" width="6" height="5" rx="1.2" fill="currentColor" stroke="none" opacity="0.85" />
+          </svg>
+          <span>위젯</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="app-main">
+      <!-- 장시간 태동 미기록 1단계 리마인드 배너 (24~27주는 가벼운 체크인, 28주+는 1단계 리마인드) -->
+      <section class="alert-banner hidden" id="inactivityAlertBanner" role="alert" aria-live="polite">
+        <div class="alert-banner-header">
+          <div class="alert-banner-title-wrap">
+            <span class="alert-banner-icon" id="alertBannerIcon" aria-hidden="true">!</span>
+            <strong class="alert-banner-title" id="alertBannerTitle">일상 기록 공백 안내</strong>
+          </div>
+          <span class="alert-elapsed-badge" id="alertBannerElapsedBadge">4시간 경과</span>
+        </div>
+        <p class="alert-banner-text" id="alertBannerMessage">
+          최근 태동 기록이 일정 시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?
+        </p>
+        <p class="alert-banner-disclaimer">
+          ※ 본 앱은 산모의 관찰을 돕는 보조 도구이며 의학적 진단을 대신하지 않습니다. 태동이 평소보다 현저히 줄거나 이상 증상이 동반되면 즉시 산부인과 전문의의 진료를 받으세요.
+        </p>
+        <div class="alert-banner-actions">
+          <button type="button" class="btn-alert-primary" id="alertStartSessionBtn">10회 집중 측정하기</button>
+          <button type="button" class="btn-alert-secondary" id="alertRecordNowBtn">바로 기록</button>
+        </div>
+      </section>
+
+      <!-- 탭 1: 오늘 기록 (원터치) -->
+      <section id="tab-record" class="tab-panel active" aria-labelledby="nav-record">
+        <div class="record-primary-col">
+          <!-- 임신 주수 맞춤 안내 배너 -->
+          <section class="stage-banner" id="stageGuidanceBanner" aria-label="임신 주수별 태동 가이드">
+            <div class="stage-banner-top">
+              <div class="stage-banner-badge-wrap">
+                <span class="badge-sage" id="stageModeBadge">맞춤 가이드</span>
+                <span class="first-kick-pill hidden" id="firstKickBadge">✨ 첫 태동 기념</span>
+              </div>
+              <button type="button" class="stage-action-link hidden" id="stageBannerActionBtn">설정하기</button>
+            </div>
+            <strong class="stage-banner-title" id="stageBannerTitle">임신 주수를 설정해 맞춤 가이드를 받아보세요</strong>
+            <p class="stage-banner-desc" id="stageBannerDesc">
+              출산예정일(EDD)을 입력하면 주수별 태동 특징에 맞춰 알림 강도와 기록 모드가 자동으로 조절돼요.
+            </p>
+          </section>
+
+          <!-- 오늘 요약 카드 -->
+          <div class="summary-grid">
+            <div class="summary-card">
+              <span class="summary-label">오늘 유효 태동</span>
+              <div class="summary-value-row">
+                <strong class="summary-number" id="todayCountValue">0</strong>
+                <span class="summary-unit">회</span>
+              </div>
+              <span class="summary-sub hidden" id="todayHiccupSub">딸꾹질 0회 (횟수 제외)</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">최근 태동 시각</span>
+              <div class="summary-value-col">
+                <strong class="summary-time" id="lastMovementTime">-</strong>
+                <span class="summary-sub" id="lastMovementRelative">아직 기록이 없어요</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 원터치 기록 카드 -->
+          <section class="record-card" aria-label="태동 원터치 기록">
+            <div class="quick-options">
+              <div class="option-group">
+                <span class="option-label">움직임 느낌</span>
+                <div class="chip-row chip-row-wrap" role="group" aria-label="태동 느낌 선택" id="feelingChips">
+                  <button type="button" class="chip" data-feeling="보글보글" data-type="kick">보글보글</button>
+                  <button type="button" class="chip active" data-feeling="톡톡" data-type="kick">톡톡</button>
+                  <button type="button" class="chip" data-feeling="꾸물" data-type="roll">꾸물·밀기</button>
+                  <button type="button" class="chip" data-feeling="쿵" data-type="kick">쿵!</button>
+                </div>
+              </div>
+              <div class="option-group">
+                <span class="option-label">강도</span>
+                <div class="chip-row" role="group" aria-label="태동 강도 선택" id="intensityChips">
+                  <button type="button" class="chip" data-intensity="약함">약함</button>
+                  <button type="button" class="chip active" data-intensity="보통">보통</button>
+                  <button type="button" class="chip" data-intensity="강함">강함</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 동반 증상 메모 태그 -->
+            <div class="symptom-tags-wrap">
+              <span class="option-label">동반 상황 · 증상 태그 (선택)</span>
+              <div class="tag-chips-row" id="symptomTagChips" role="group" aria-label="동반 증상 태그">
+                <button type="button" class="tag-chip" data-tag="#식후">#식후</button>
+                <button type="button" class="tag-chip" data-tag="#음료섭취">#음료섭취</button>
+                <button type="button" class="tag-chip" data-tag="#휴식중">#휴식중</button>
+                <button type="button" class="tag-chip" data-tag="#배뭉침">#배뭉침</button>
+                <button type="button" class="tag-chip" data-tag="#역류증상">#역류증상</button>
+              </div>
+            </div>
+
+            <div class="memo-input-wrap">
+              <input
+                type="text"
+                id="quickMemoInput"
+                class="memo-input"
+                maxlength="60"
+                placeholder="짧은 메모 (선택 · 예: 왼쪽 배에서 묵직하게 밈)"
+                aria-label="태동 짧은 메모"
+              />
+            </div>
+
+            <div class="kick-button-stage">
+              <div class="ripple-layer" id="rippleLayer" aria-hidden="true"></div>
+              <button type="button" class="kick-btn" id="recordKickBtn">
+                <span class="kick-btn-ring" aria-hidden="true"></span>
+                <span class="kick-btn-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="42" height="42" fill="none">
+                    <path d="M24 39.5c-.8 0-1.5-.3-2.1-.8-5.1-4.3-10.9-9.1-10.9-15.2 0-4.2 3.2-7.5 7.3-7.5 2.4 0 4.5 1.2 5.7 3 1.2-1.8 3.3-3 5.7-3 4.1 0 7.3 3.3 7.3 7.5 0 6.1-5.8 10.9-10.9 15.2-.6.5-1.3.8-2.1.8Z" fill="currentColor" opacity="0.95"/>
+                    <path d="M18.5 22.5c1.5-2 3.5-2.5 5-.5" stroke="#FFF9F5" stroke-width="2" stroke-linecap="round" opacity="0.65"/>
+                  </svg>
+                </span>
+                <span class="kick-btn-title">태동 기록하기</span>
+                <span class="kick-btn-hint" id="kickBtnHint">누르면 현재 시각이 바로 저장돼요</span>
+              </button>
+            </div>
+
+            <!-- 딸꾹질(Hiccups) 분리 버튼 -->
+            <div class="hiccup-action-row">
+              <button type="button" class="hiccup-btn" id="recordHiccupBtn">
+                <span class="hiccup-icon" aria-hidden="true">🫧</span>
+                <span>딸꾹질 기록</span>
+                <span class="hiccup-sub-badge">태동 횟수 제외</span>
+              </button>
+            </div>
+
+            <!-- 첫 딸꾹질 기록 안내 툴팁 -->
+            <div class="hiccup-tip-box hidden" id="hiccupFirstTip" role="note">
+              <p class="hiccup-tip-text">
+                <strong>💡 딸꾹질 안내:</strong> 딸꾹질은 아기가 잘 자라고 있다는 건강한 신호지만, 정확한 태동 횟수 계산에서는 제외돼요.
+              </p>
+              <button type="button" class="hiccup-tip-close" id="closeHiccupTipBtn" aria-label="안내 닫기">확인</button>
+            </div>
+
+            <!-- 직전 기록 실행 취소 바 -->
+            <div class="undo-bar hidden" id="undoBar" role="status" aria-live="polite">
+              <span class="undo-text" id="undoText">방금 태동이 기록되었어요.</span>
+              <button type="button" class="undo-btn" id="undoLastBtn">실행 취소</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="record-secondary-col">
+          <!-- 오늘의 기록 타임라인 -->
+          <section class="card timeline-card" aria-label="오늘의 태동 타임라인">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">오늘의 기록 타임라인</h2>
+                <p class="card-desc">연속 움직임 묶기·딸꾹질 구분이 함께 표시돼요</p>
+              </div>
+              <span class="badge-soft" id="timelineCountBadge">0건</span>
+            </div>
+
+            <ul class="timeline-list" id="todayTimelineList">
+              <!-- JS 렌더링 -->
+            </ul>
+
+            <div class="empty-state" id="timelineEmptyState">
+              <div class="empty-icon" aria-hidden="true">🌸</div>
+              <p class="empty-title">아직 오늘 기록된 태동이 없어요</p>
+              <p class="empty-desc">아기가 움직일 때마다 위 버튼을 가볍게 눌러보세요.</p>
+            </div>
+          </section>
+
+          <!-- 시작 페이지: 앱 설치 & 스마트폰 연결·동기화 빠른 안내 -->
+          <section class="card connect-quick-card hidden" id="startConnectCard" aria-label="앱 설치 및 기기 연결 안내">
+            <div class="card-header compact-header">
+              <div>
+                <h2 class="card-title">앱 설치 · 기기 연결</h2>
+                <p class="card-desc" id="startConnectSubtitle">폰과 PC 어디서나 앱처럼 바로 사용할 수 있어요</p>
+              </div>
+              <span class="badge-sage hidden" id="startServerBadge">로컬 서버</span>
+            </div>
+
+            <div class="install-prompt-box hidden" id="startInstallBox">
+              <p class="install-guide-text" id="startInstallDesc">홈 화면이나 바탕화면에 앱으로 설치해 오프라인에서도 빠르게 기록하세요.</p>
+              <button type="button" class="btn-primary-rose btn-full hidden" id="startInstallBtn">앱으로 설치하기</button>
+              <div class="ios-guide-pill hidden" id="startIosGuide">
+                <strong>iPhone / iPad 설치 방법:</strong> Safari 하단(또는 상단) <strong>공유(□↑)</strong> → <strong>홈 화면에 추가</strong>를 눌러주세요.
+              </div>
+            </div>
+
+            <div class="server-connect-box hidden" id="startServerBox">
+              <div class="lan-url-row">
+                <div class="lan-url-info">
+                  <span class="lan-url-label">같은 와이파이 스마트폰 접속 주소</span>
+                  <code class="lan-url-code" id="startLanUrlCode">http://localhost:8765</code>
+                </div>
+                <button type="button" class="btn-outline btn-compact" id="startCopyUrlBtn">주소 복사</button>
+              </div>
+              <div class="sync-quick-row">
+                <button type="button" class="btn-primary-sage btn-compact" id="quickSyncBtn">PC ↔ 폰 지금 동기화</button>
+                <span class="sync-status-text" id="quickSyncStatus">대기 중</span>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 탭 2: 10회 태동 집중 측정 & 배뭉침·진통 타이머 -->
+      <section id="tab-session" class="tab-panel" aria-labelledby="nav-session">
+        <!-- 상단 측정 모드 전환 -->
+        <div class="submode-switcher" role="tablist" aria-label="측정 도구 선택">
+          <button type="button" class="submode-btn active" id="submodeKickBtn" role="tab" aria-selected="true">
+            10회 태동 집중 측정
+          </button>
+          <button type="button" class="submode-btn" id="submodeContractionBtn" role="tab" aria-selected="false">
+            <span>배뭉침·진통 타이머</span>
+            <span class="submode-tag hidden" id="contractionLateTag">만삭</span>
+          </button>
+        </div>
+
+        <!-- 2-1. 10회 태동 집중 측정 패널 -->
+        <div id="kickSessionPanel" class="session-subpanel">
+          <section class="card session-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">10회 태동 집중 측정</h2>
+                <p class="card-desc">식후 등 활발한 시간대에 왼쪽으로 편안히 누워 2시간 내 10회를 측정해요</p>
+              </div>
+              <span class="badge-sage" id="sessionStatusBadge">대기 중</span>
+            </div>
+
+            <!-- 1시간 중간 안내 배너 -->
+            <div class="session-stage-notice hidden" id="sessionOneHourNotice" role="status">
+              <strong>🌙 1시간 경과 안내</strong>
+              <p>아기가 낮잠 중일 수 있어요(정상 수면 주기 20~40분). 1시간 더 편안히 누워 지켜볼까요?</p>
+            </div>
+
+            <!-- 2시간 경과 미달 시 차분한 의료 상담 권고 배너 -->
+            <div class="session-medical-alert hidden" id="sessionTwoHourAlert" role="alert">
+              <strong class="session-medical-title">2시간 동안 태동이 10회 미만으로 기록되었습니다</strong>
+              <p class="session-medical-desc">
+                평소와 움직임이 뚜렷하게 다르다면 다니시는 산부인과에 전화해 확인을 받아보시는 것이 가장 안전합니다.
+              </p>
+              <div class="session-medical-actions">
+                <a href="#" class="btn-alert-primary session-call-link hidden" id="sessionCallHospitalBtn">산부인과 바로 전화하기</a>
+                <button type="button" class="btn-alert-primary hidden" id="sessionSetPhoneBtn">병원 번호 등록하기</button>
+                <button type="button" class="btn-alert-secondary" id="sessionViewSummaryBtn">오늘 기록 요약 보기</button>
+              </div>
+            </div>
+
+            <!-- 원형 진행도 & 타이머 -->
+            <div class="session-meter-wrap">
+              <div class="progress-ring-box">
+                <svg class="progress-ring" viewBox="0 0 180 180" width="180" height="180" aria-hidden="true">
+                  <circle class="progress-ring-bg" cx="90" cy="90" r="76" />
+                  <circle class="progress-ring-fill" id="sessionProgressCircle" cx="90" cy="90" r="76" />
+                </svg>
+                <div class="progress-ring-center">
+                  <span class="session-timer" id="sessionTimerDisplay">00:00</span>
+                  <div class="session-count-display">
+                    <strong id="sessionKickCount">0</strong>
+                    <span>/ 10회</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 세션 완료 배너 -->
+            <div class="session-complete-banner hidden" id="sessionCompleteBanner" role="status" aria-live="polite">
+              <div class="complete-title" id="sessionCompleteTitle">🎉 10회 태동 측정을 완료했어요!</div>
+              <p class="complete-summary" id="sessionCompleteSummary">총 소요 시간: 0분 0초</p>
+            </div>
+
+            <!-- 세션 컨트롤 버튼 -->
+            <div class="session-actions">
+              <button type="button" class="btn-primary-sage btn-large hidden" id="sessionTapKickBtn">
+                태동 느꼈어요 (+1)
+              </button>
+
+              <div class="session-control-row">
+                <button type="button" class="btn-primary-sage" id="sessionStartPauseBtn">측정 시작</button>
+                <button type="button" class="btn-outline" id="sessionUndoKickBtn" disabled>직전 1회 취소</button>
+                <button type="button" class="btn-outline-danger" id="sessionResetBtn" disabled>초기화</button>
+              </div>
+
+              <label class="sync-toggle">
+                <input type="checkbox" id="syncSessionToDaily" checked />
+                <span>측정 중 누른 태동도 오늘 일반 기록에 함께 저장하기</span>
+              </label>
+            </div>
+
+            <div class="medical-notice" role="note">
+              <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+            </div>
+          </section>
+
+          <!-- 완료된 10회 측정 기록 -->
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">10회 측정 완료 기록</h2>
+                <p class="card-desc">회차별 소요 시간 변화를 살펴보세요</p>
+              </div>
+              <span class="badge-soft" id="sessionHistoryCount">0건</span>
+            </div>
+
+            <ul class="session-history-list" id="sessionHistoryList"></ul>
+            <div class="empty-state" id="sessionHistoryEmpty">
+              <div class="empty-icon" aria-hidden="true">⏱️</div>
+              <p class="empty-title">완료된 10회 측정 기록이 없어요</p>
+              <p class="empty-desc">왼쪽으로 편안히 누운 자세에서 '측정 시작'을 눌러 시작해 보세요.</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- 2-2. 배뭉침·진통 타이머 패널 (만삭 출산 징후 체크 연계) -->
+        <div id="contractionTimerPanel" class="session-subpanel hidden">
+          <section class="card contraction-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">배뭉침 · 진통 간격 타이머</h2>
+                <p class="card-desc">규칙적인 자궁 수축의 지속 시간과 간격을 측정해요 (태동 횟수와 분리 저장)</p>
+              </div>
+              <span class="badge-soft" id="contractionStatusBadge">대기 중</span>
+            </div>
+
+            <div class="contraction-stopwatch-box">
+              <span class="contraction-timer-label" id="contractionTimerLabel">배뭉침이 시작될 때 버튼을 누르세요</span>
+              <strong class="contraction-timer-value" id="contractionTimerDisplay">00:00</strong>
+              <div class="contraction-metrics-row">
+                <div class="contraction-metric">
+                  <span>직전 간격</span>
+                  <strong id="contractionLastInterval">-</strong>
+                </div>
+                <div class="contraction-metric">
+                  <span>최근 1시간 평균 간격</span>
+                  <strong id="contractionAvgInterval">-</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="contraction-actions">
+              <button type="button" class="btn-primary-rose btn-large" id="contractionToggleBtn">
+                배뭉침 시작
+              </button>
+            </div>
+
+            <div class="medical-notice" role="note">
+              <strong>병원 문의 기준 참고 (5-1-1 법칙):</strong> 진통이 <strong>5분 간격</strong>으로 <strong>1분 이상 지속</strong>되며 <strong>1시간 이상 규칙적으로</strong> 이어지거나, 양수 파수·질 출혈·극심한 통증이 있다면 즉시 다니시는 분만 병원(산부인과)에 연락하세요.
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">오늘 배뭉침 · 진통 기록</h2>
+                <p class="card-desc">시작 시각, 지속 시간 및 이전 수축과의 간격</p>
+              </div>
+              <button type="button" class="btn-outline btn-compact hidden" id="clearContractionsBtn">기록 비우기</button>
+            </div>
+
+            <ul class="session-history-list" id="contractionHistoryList"></ul>
+            <div class="empty-state" id="contractionHistoryEmpty">
+              <div class="empty-icon" aria-hidden="true">🩺</div>
+              <p class="empty-title">아직 기록된 배뭉침·진통이 없어요</p>
+              <p class="empty-desc">배가 단단하게 뭉치거나 규칙적인 통증이 올 때 시작을 눌러보세요.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- 탭 3: 통계 & 진료실 리포트 & 설정 -->
+      <section id="tab-stats" class="tab-panel" aria-labelledby="nav-stats">
+        <!-- 진료실 브리핑 리포트 -->
+        <section class="card briefing-card" id="clinicBriefingCard" aria-label="산부인과 진료실 브리핑 리포트">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">산부인과 진료실 브리핑 리포트</h2>
+              <p class="card-desc">정기검진 시 원장님께 보여드릴 수 있는 최근 기록 요약</p>
+            </div>
+            <div class="period-toggle" role="group" aria-label="리포트 기간 선택">
+              <button type="button" class="period-btn active" id="briefingPeriod7Btn" data-days="7">7일</button>
+              <button type="button" class="period-btn" id="briefingPeriod14Btn" data-days="14">14일</button>
+            </div>
+          </div>
+
+          <div class="briefing-metrics-grid">
+            <div class="briefing-stat">
+              <span class="briefing-stat-label">태명 · 주수</span>
+              <strong class="briefing-stat-val" id="briefingWeekValue">주수 미설정</strong>
+            </div>
+            <div class="briefing-stat">
+              <span class="briefing-stat-label">평균 10회 달성</span>
+              <strong class="briefing-stat-val" id="briefingAvgSessionValue">-</strong>
+            </div>
+            <div class="briefing-stat">
+              <span class="briefing-stat-label">일 평균 유효 태동</span>
+              <strong class="briefing-stat-val" id="briefingAvgDailyValue">0회</strong>
+            </div>
+            <div class="briefing-stat">
+              <span class="briefing-stat-label">가장 활발한 시간</span>
+              <strong class="briefing-stat-val" id="briefingGoldenHourValue">-</strong>
+            </div>
+          </div>
+
+          <div class="briefing-section">
+            <div class="briefing-subhead">
+              <strong>시간대별 활동 분포 히트맵</strong>
+              <span class="briefing-legend">적음 □ ▣ ■ 많음</span>
+            </div>
+            <div class="heatmap-wrap" id="briefingHeatmapContainer"></div>
+          </div>
+
+          <div class="briefing-section">
+            <div class="briefing-subhead">
+              <strong>특이사항 메모 · 동반 증상</strong>
+              <span class="badge-soft" id="briefingNotesCount">0건</span>
+            </div>
+            <ul class="briefing-notes-list" id="briefingNotesList"></ul>
+            <p class="briefing-notes-empty hidden" id="briefingNotesEmpty">선택한 기간 내 메모나 증상 태그가 포함된 기록이 없어요.</p>
+          </div>
+
+          <button type="button" class="btn-outline btn-full" id="copyBriefingBtn">진료실 브리핑 요약 복사하기</button>
+        </section>
+
+        <!-- 시간대별 분포 차트 -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">오늘 시간대별 태동 분포</h2>
+              <p class="card-desc">유효 태동 기준 · 아기가 주로 활발한 시간대를 확인해요</p>
+            </div>
+            <span class="badge-soft" id="peakHourBadge">-</span>
+          </div>
+          <div class="chart-wrap" id="hourlyChartContainer" aria-label="오늘 시간대별 태동 차트"></div>
+        </section>
+
+        <!-- 최근 7일 추이 차트 -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">최근 7일 태동 추이</h2>
+              <p class="card-desc">일별 유효 태동 횟수 변화 (딸꾹질 제외)</p>
+            </div>
+            <span class="badge-soft" id="weeklyAvgBadge">일 평균 0회</span>
+          </div>
+          <div class="chart-wrap" id="weeklyChartContainer" aria-label="최근 7일 태동 추이 차트"></div>
+        </section>
+
+        <!-- 엄마·아기 프로필 & 주수/취침 설정 -->
+        <section class="card" id="profileSettingsCard" aria-label="엄마와 아기 프로필 및 주수 설정">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">주수 · 태명 · 병원 · 취침 설정</h2>
+              <p class="card-desc">출산예정일과 취침 시간대에 맞춰 알림과 모드를 자동 조절해요</p>
+            </div>
+            <span class="badge-sage" id="profileWeekBadge">미설정</span>
+          </div>
+
+          <div class="settings-list">
+            <div class="profile-field">
+              <label class="setting-title" for="prefEddInput">출산예정일 (EDD)</label>
+              <input type="date" id="prefEddInput" class="profile-input" />
+              <span class="setting-desc" id="calculatedWeekPreview">예정일을 입력하면 임신 주수(16~23주/24~27주/28~35주/36주+)가 자동 계산돼요.</span>
+            </div>
+
+            <div class="profile-grid-2">
+              <div class="profile-field">
+                <label class="setting-title" for="prefBabyNicknameInput">아기 태명</label>
+                <input type="text" id="prefBabyNicknameInput" class="profile-input" maxlength="20" placeholder="예: 궁금이" />
+              </div>
+              <div class="profile-field">
+                <label class="setting-title" for="prefHospitalPhoneInput">산부인과 전화번호</label>
+                <input type="tel" id="prefHospitalPhoneInput" class="profile-input" maxlength="25" placeholder="예: 02-000-0000" />
+              </div>
+            </div>
+
+            <div class="setting-block">
+              <div class="setting-item-inline">
+                <div class="setting-info">
+                  <strong class="setting-title">취침 시간 방해금지</strong>
+                  <span class="setting-desc">수면 시간대에는 무기록 경과 타이머와 푸시 알림을 일시 정지해요</span>
+                </div>
+                <label class="switch-control" aria-label="취침 시간 방해금지 사용">
+                  <input type="checkbox" id="prefSleepEnabled" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="sleep-time-row" id="sleepTimeInputsWrap">
+                <div class="sleep-time-field">
+                  <label for="prefSleepStart">취침 시작</label>
+                  <input type="time" id="prefSleepStart" class="profile-input" value="23:00" />
+                </div>
+                <span class="sleep-time-tilde">~</span>
+                <div class="sleep-time-field">
+                  <label for="prefSleepEnd">기상 시각</label>
+                  <input type="time" id="prefSleepEnd" class="profile-input" value="07:30" />
+                </div>
+              </div>
+            </div>
+
+            <div class="profile-actions-row">
+              <button type="button" class="btn-primary-sage" id="saveProfileBtn">프로필 저장하기</button>
+              <a href="#" class="btn-outline hidden" id="profileCallHospitalLink">산부인과 전화하기</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- 간편 위젯 & 카운팅 & 알림 설정 -->
+        <section class="card" aria-label="간편 위젯 및 카운팅·알림 설정">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">카운팅 · 위젯 · 알림 설정</h2>
+              <p class="card-desc">연속 움직임 묶기, 간편 위젯, 일상 공백 리마인드를 설정해요</p>
+            </div>
+          </div>
+
+          <div class="settings-list">
+            <!-- 연타 쿨다운 옵션 -->
+            <div class="setting-block setting-block-first">
+              <div class="setting-info">
+                <strong class="setting-title">연속 움직임(다다닥 연타) 묶기</strong>
+                <span class="setting-desc">짧은 시간 내 연속 발차기를 의학적 기준에 맞춰 1회 에피소드로 묶어줘요</span>
+              </div>
+              <div class="threshold-chips" id="burstDebounceChips" role="group" aria-label="연속 움직임 묶기 시간">
+                <button type="button" class="chip" data-debounce="0">사용 안 함</button>
+                <button type="button" class="chip" data-debounce="1.5">1.5초</button>
+                <button type="button" class="chip active" data-debounce="2">2초 (권장)</button>
+              </div>
+            </div>
+
+            <!-- 인앱 플로팅 위젯 켜기/끄기 -->
+            <div class="setting-item setting-block">
+              <div class="setting-info">
+                <strong class="setting-title">인앱 플로팅 미니 위젯</strong>
+                <span class="setting-desc">어느 탭에서나 화면 하단에 간편 기록 바를 띄워요</span>
+              </div>
+              <label class="switch-control" aria-label="인앱 플로팅 미니 위젯 사용">
+                <input type="checkbox" id="prefFloatingWidgetEnabled" checked />
+                <span class="switch-slider"></span>
+              </label>
+            </div>
+
+            <!-- 독립 미니 위젯 창 -->
+            <div class="setting-block">
+              <div class="setting-info">
+                <strong class="setting-title">독립 미니 위젯 창</strong>
+                <span class="setting-desc" id="widgetSupportHint">다른 작업을 하면서도 띄워두고 1탭으로 기록해요</span>
+              </div>
+              <div class="widget-launch-row">
+                <button type="button" class="btn-primary-rose widget-launch-btn" id="openPipWidgetBtn">
+                  항상 위에 위젯 띄우기
+                </button>
+                <button type="button" class="btn-outline widget-launch-btn" id="openPopupWidgetBtn">
+                  미니 창(?widget=1) 열기
+                </button>
+              </div>
+            </div>
+
+            <!-- 일상 기록 공백 리마인드 기준 -->
+            <div class="setting-block">
+              <div class="setting-info">
+                <strong class="setting-title">일상 기록 공백 리마인드 기준 (활동 시간대)</strong>
+                <span class="setting-desc" id="thresholdStageHint">28주 이후 활동 시간대 기준 · 3~4시간 권장 (16~23주는 자동 비활성화)</span>
+              </div>
+              <div class="threshold-chips" id="alertThresholdChips" role="group" aria-label="태동 미기록 주의 기준 시간 선택">
+                <button type="button" class="chip" data-threshold="1">1시간</button>
+                <button type="button" class="chip" data-threshold="2">2시간</button>
+                <button type="button" class="chip" data-threshold="3">3시간</button>
+                <button type="button" class="chip active" data-threshold="4">4시간 (권장)</button>
+                <button type="button" class="chip" data-threshold="0">사용 안 함</button>
+              </div>
+            </div>
+
+            <!-- 브라우저 푸시 알림 -->
+            <div class="setting-block">
+              <div class="setting-item-inline">
+                <div class="setting-info">
+                  <strong class="setting-title">브라우저 · 백그라운드 푸시 알림</strong>
+                  <span class="setting-desc" id="notifyPermissionStatus">알림 권한: 확인 중</span>
+                </div>
+                <label class="switch-control" aria-label="브라우저 푸시 알림 사용">
+                  <input type="checkbox" id="prefBrowserNotifyEnabled" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="notify-actions-row">
+                <button type="button" class="btn-outline btn-compact" id="testNotificationBtn">알림 테스트</button>
+                <span class="notify-hint">취침 시간대를 제외한 활동 시간대에만 안내를 보내드려요</span>
+              </div>
+            </div>
+
+            <!-- 앱 설치 (PWA) 안내 -->
+            <div class="pwa-tip-box" id="settingsPwaBox">
+              <div class="pwa-tip-header">
+                <strong>앱으로 설치하기 (PC · Android · iOS)</strong>
+                <span class="badge-soft" id="pwaInstallStatusBadge">확인 중</span>
+              </div>
+              <p id="pwaInstallStatusDesc">Chrome/Edge에서는 앱처럼 설치해 오프라인에서도 사용할 수 있고, iOS Safari는 공유(□↑) → 홈 화면에 추가로 설치할 수 있어요.</p>
+              <div class="pwa-install-actions">
+                <button type="button" class="btn-primary-rose btn-compact hidden" id="settingsInstallBtn">앱으로 설치하기</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 데이터 저장 및 백업 관리 -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">데이터 백업 및 기기 동기화</h2>
+              <p class="card-desc">기기에 안전하게 저장되며 로컬 서버 연결 시 PC와 폰을 동기화할 수 있어요</p>
+            </div>
+          </div>
+
+          <div class="server-sync-panel" id="serverSyncPanel">
+            <div class="server-sync-header">
+              <strong class="setting-title">PC ↔ 스마트폰 로컬 동기화</strong>
+              <span class="badge-soft" id="serverSyncBadge">단독 저장 모드</span>
+            </div>
+            <p class="setting-desc" id="serverSyncHelpText">
+              PC에서 <code>앱 실행하기.bat</code> 또는 <code>server.py</code>를 실행하고 같은 와이파이로 접속하면 원클릭 동기화를 사용할 수 있어요.
+            </p>
+            <div class="server-sync-controls hidden" id="serverSyncControls">
+              <div class="lan-url-row">
+                <div class="lan-url-info">
+                  <span class="lan-url-label">폰에서 열기 (같은 와이파이)</span>
+                  <code class="lan-url-code" id="settingsLanUrlCode">http://localhost:8765</code>
+                </div>
+                <button type="button" class="btn-outline btn-compact" id="settingsCopyUrlBtn">주소 복사</button>
+              </div>
+              <div class="sync-quick-row">
+                <button type="button" class="btn-primary-sage btn-compact" id="serverSyncNowBtn">지금 동기화하기</button>
+                <span class="sync-status-text" id="serverLastSyncText">동기화 대기 중</span>
+              </div>
+              <label class="sync-toggle">
+                <input type="checkbox" id="prefAutoServerSync" checked />
+                <span>기록·삭제 시 로컬 서버에 자동 반영하기</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="storage-summary" id="storageSummaryBox">
+            <div class="storage-stat">
+              <span class="storage-stat-label">전체 태동 기록</span>
+              <strong class="storage-stat-value" id="totalKicksStored">0건</strong>
+            </div>
+            <div class="storage-stat">
+              <span class="storage-stat-label">10회 측정 완료</span>
+              <strong class="storage-stat-value" id="totalSessionsStored">0건</strong>
+            </div>
+          </div>
+
+          <div class="data-actions">
+            <button type="button" class="btn-outline data-btn" id="exportJsonBtn">
+              <span>JSON 내보내기 (백업)</span>
+            </button>
+            <label class="btn-outline data-btn file-input-label" for="importJsonInput">
+              <span>JSON 가져오기 (복원)</span>
+              <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
+            </label>
+            <button type="button" class="btn-outline-danger data-btn" id="resetAllDataBtn">
+              <span>전체 데이터 초기화</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 법적·의료적 고지 카드 -->
+        <section class="card disclaimer-card" id="settingsDisclaimerBox" aria-label="법적 및 의료적 안내 고지">
+          <div class="medical-notice medical-notice-clean" role="note">
+            <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+          </div>
+        </section>
+
+        <footer class="app-footer">
+          <p>아기 태동 기록 앱 · 모든 기록은 산모의 관찰 보조용이며 의학적 진단을 대체하지 않습니다.</p>
+        </footer>
+      </section>
+    </main>
+
+    <!-- 인앱 플로팅 미니 위젯 -->
+    <aside class="floating-widget" id="floatingQuickWidget" aria-label="간편 태동 기록 미니 위젯">
+      <div class="fw-pill-view">
+        <button type="button" class="fw-pill-expand" id="fwExpandBtn" aria-label="간편 위젯 펼치기">
+          <span class="fw-dot" id="fwPillDot"></span>
+          <span class="fw-pill-text" id="fwPillText">0회 · 대기 중</span>
+          <span class="fw-chevron" aria-hidden="true">▴</span>
+        </button>
+        <button type="button" class="fw-pill-kick" id="fwPillKickBtn" aria-label="간편 위젯으로 태동 바로 기록">+1</button>
+      </div>
+
+      <div class="fw-card-view">
+        <div class="fw-info">
+          <div class="fw-top-line">
+            <span class="fw-dot" id="fwStatusDot"></span>
+            <strong class="fw-count" id="fwTodayCount">오늘 0회</strong>
+            <span class="fw-alert-tag hidden" id="fwAlertTag">확인 필요</span>
+          </div>
+          <span class="fw-elapsed" id="fwElapsedText">아직 오늘 기록이 없어요</span>
+        </div>
+        <div class="fw-actions">
+          <button type="button" class="fw-kick-btn" id="fwQuickKickBtn">+1 기록</button>
+          <button type="button" class="fw-icon-btn" id="fwPopoutBtn" title="독립 미니 위젯 창 열기" aria-label="독립 미니 위젯 창 열기">↗</button>
+          <button type="button" class="fw-icon-btn" id="fwCollapseBtn" title="위젯 접기" aria-label="위젯 접기">▾</button>
+          <button type="button" class="fw-icon-btn" id="fwHideBtn" title="위젯 숨기기" aria-label="위젯 숨기기">×</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 하단 모바일 네비게이션 -->
+    <nav class="bottom-nav" aria-label="주요 화면 이동">
+      <button type="button" class="nav-item active" id="nav-record" data-tab="tab-record">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 21s-7-4.5-9.5-9C.5 8.5 2.8 4.5 6.8 4.5c2.1 0 4 1.1 5.2 2.7 1.2-1.6 3.1-2.7 5.2-2.7 4 0 6.3 4 4.3 7.5C19 16.5 12 21 12 21Z"/>
+        </svg>
+        <span>오늘 기록</span>
+      </button>
+      <button type="button" class="nav-item" id="nav-session" data-tab="tab-session">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="13" r="8"/>
+          <path d="M12 9v4l2.5 2.5"/>
+          <path d="M9 2h6"/>
+        </svg>
+        <span>집중 측정</span>
+      </button>
+      <button type="button" class="nav-item" id="nav-stats" data-tab="tab-stats">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19h16"/>
+          <rect x="6" y="10" width="3" height="6" rx="1"/>
+          <rect x="11" y="6" width="3" height="10" rx="1"/>
+          <rect x="16" y="12" width="3" height="4" rx="1"/>
+        </svg>
+        <span>리포트·설정</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- 독립 미니 위젯 전용 뷰 (?widget=1) -->
+  <main class="standalone-widget-shell hidden" id="standaloneWidgetView" aria-label="아기 태동 간편 위젯">
+    <section class="widget-card" id="standaloneWidgetCard">
+      <header class="widget-card-header">
+        <div class="widget-brand">
+          <svg viewBox="0 0 36 36" width="24" height="24" fill="none" aria-hidden="true">
+            <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
+            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+          </svg>
+          <strong class="widget-brand-title">태동 간편 위젯</strong>
+        </div>
+        <a href="index.html" class="widget-full-link" id="standaloneFullAppLink" target="_blank" rel="noopener">전체 앱 ↗</a>
+      </header>
+
+      <div class="widget-alert-box hidden" id="standaloneAlertBox" role="alert">
+        <strong class="widget-alert-title" id="standaloneAlertTitle">일상 기록 공백</strong>
+        <span class="widget-alert-desc" id="standaloneAlertDesc">움직임을 살피거나 필요 시 의료진과 상담하세요.</span>
+      </div>
+
+      <div class="widget-stats-grid">
+        <div class="widget-stat-box">
+          <span class="widget-stat-label">오늘 태동</span>
+          <div class="widget-stat-val-row">
+            <strong class="widget-stat-number" id="standaloneTodayCount">0</strong>
+            <span class="widget-stat-unit">회</span>
+          </div>
+        </div>
+        <div class="widget-stat-box">
+          <span class="widget-stat-label">마지막 태동</span>
+          <strong class="widget-stat-elapsed" id="standaloneElapsed">아직 기록 없음</strong>
+          <span class="widget-stat-sub" id="standaloneLastTime">-</span>
+        </div>
+      </div>
+
+      <button type="button" class="widget-kick-btn" id="standaloneKickBtn">
+        <span class="widget-kick-heart" aria-hidden="true">♥</span>
+        <span class="widget-kick-label">태동 기록하기 (+1)</span>
+      </button>
+
+      <div class="widget-undo-bar hidden" id="standaloneUndoBar" role="status" aria-live="polite">
+        <span id="standaloneUndoText">방금 기록되었어요</span>
+        <button type="button" class="widget-undo-btn" id="standaloneUndoBtn">취소</button>
+      </div>
+
+      <p class="widget-footnote">관찰 보조용 · 태동 감소가 걱정될 땐 산부인과 상담</p>
+    </section>
+  </main>
+
+  <!-- 온보딩 / 프로필 빠른 설정 모달 -->
+  <div class="modal-backdrop hidden" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div class="modal-card modal-card-wide">
+      <h3 class="modal-title" id="onboardingTitle">반가워요! 맞춤 태동 기록 설정</h3>
+      <p class="modal-subtitle-text">출산예정일과 취침 시간을 입력하면 임신 주수에 맞춰 모드와 알림이 자동 조절돼요.</p>
+
+      <div class="onboarding-form">
+        <div class="profile-field">
+          <label class="setting-title" for="onbEddInput">출산예정일 (EDD)</label>
+          <input type="date" id="onbEddInput" class="profile-input" />
+          <span class="setting-desc" id="onbWeekPreview">나중에 리포트·설정 탭에서도 언제든 바꿀 수 있어요.</span>
+        </div>
+
+        <div class="profile-grid-2">
+          <div class="profile-field">
+            <label class="setting-title" for="onbBabyNicknameInput">아기 태명</label>
+            <input type="text" id="onbBabyNicknameInput" class="profile-input" maxlength="20" placeholder="예: 궁금이" />
+          </div>
+          <div class="profile-field">
+            <label class="setting-title" for="onbHospitalPhoneInput">산부인과 전화번호</label>
+            <input type="tel" id="onbHospitalPhoneInput" class="profile-input" maxlength="25" placeholder="예: 02-000-0000" />
+          </div>
+        </div>
+
+        <div class="profile-field">
+          <span class="setting-title">취침 시간 방해금지 (알림 일시 정지)</span>
+          <div class="sleep-time-row">
+            <input type="time" id="onbSleepStart" class="profile-input" value="23:00" aria-label="취침 시작 시각" />
+            <span class="sleep-time-tilde">~</span>
+            <input type="time" id="onbSleepEnd" class="profile-input" value="07:30" aria-label="기상 시각" />
+          </div>
+        </div>
+
+        <div class="medical-notice" role="note">
+          <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+        </div>
+      </div>
+
+      <div class="modal-actions onboarding-actions">
+        <button type="button" class="btn-outline" id="onbSkipBtn">나중에 설정하기</button>
+        <button type="button" class="btn-primary-rose" id="onbSaveBtn">저장하고 시작하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 확인 모달 (초기화 / 가져오기 모드 선택 등) -->
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h3 class="modal-title" id="modalTitle">확인</h3>
+      <p class="modal-message" id="modalMessage"></p>
+      <div class="modal-actions" id="modalActions">
+        <button type="button" class="btn-outline" id="modalCancelBtn">취소</button>
+        <button type="button" class="btn-primary-rose" id="modalConfirmBtn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2시간 경과 10회 미만 의료 상담 권고 모달 -->
+  <div class="modal-backdrop hidden" id="twoHourAlertModal" role="dialog" aria-modal="true" aria-labelledby="twoHourModalTitle">
+    <div class="modal-card modal-card-wide">
+      <h3 class="modal-title" id="twoHourModalTitle">태동 집중 측정 안내 (2시간 경과)</h3>
+      <p class="modal-message" id="twoHourModalMessage">
+        2시간 동안 태동이 10회 미만으로 기록되었습니다. 평소와 움직임이 뚜렷하게 다르다면 다니시는 산부인과에 전화해 확인을 받아보시는 것이 가장 안전합니다.
+      </p>
+      <div class="medical-notice" role="note">
+        <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+      </div>
+      <div class="modal-actions two-hour-modal-actions">
+        <a href="#" class="btn-primary-rose hidden" id="twoHourModalCallLink">산부인과 바로 전화하기</a>
+        <button type="button" class="btn-primary-sage" id="twoHourModalSummaryBtn">오늘 기록 요약 보기</button>
+        <button type="button" class="btn-outline" id="twoHourModalCloseBtn">계속 지켜보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div class="toast hidden" id="toastBanner" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

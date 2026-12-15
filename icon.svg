@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5EE" />
+      <stop offset="100%" stop-color="#FDE3DD" />
+    </linearGradient>
+    <linearGradient id="heartGrad" x1="25%" y1="15%" x2="80%" y2="90%">
+      <stop offset="0%" stop-color="#F4A59B" />
+      <stop offset="100%" stop-color="#DF786C" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+  <circle cx="256" cy="256" r="184" fill="#FFFFFF" opacity="0.58" />
+  <path
+    d="M256 392c-7.5 0-14.8-2.8-20.5-7.7C186 342 130 294 130 234c0-41 31.5-73 72-73 23.5 0 45.2 11.4 54 29.8 8.8-18.4 30.5-29.8 54-29.8 40.5 0 72 32 72 73 0 60-56 108-105.5 150.3-5.7 4.9-13 7.7-20.5 7.7Z"
+    fill="url(#heartGrad)"
+  />
+  <path
+    d="M196 226c14-20 36-26 52-7"
+    fill="none"
+    stroke="#FFF9F5"
+    stroke-width="14"
+    stroke-linecap="round"
+    opacity="0.72"
+  />
+  <circle cx="322" cy="214" r="14" fill="#FFF9F5" opacity="0.68" />
+</svg>

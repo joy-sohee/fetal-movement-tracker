@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_page">#FFF9F5</color>
+    <color name="text_main">#3D312E</color>
+    <color name="text_muted">#82716C</color>
+    <color name="rose">#E88D82</color>
+    <color name="rose_deep">#D97367</color>
+    <color name="sage_deep">#579385</color>
+    <color name="danger">#D46A6A</color>
+</resources>

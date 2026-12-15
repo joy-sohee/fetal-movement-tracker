@@ -1,0 +1,343 @@
+package com.joylee.fetalmovementtracker
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.joylee.fetalmovementtracker.data.FetalMovementRepository
+import com.joylee.fetalmovementtracker.notification.NotificationHelper
+import com.joylee.fetalmovementtracker.widget.FetalMovementWidgetProvider
+import com.joylee.fetalmovementtracker.worker.FetalMovementWorkScheduler
+import java.io.File
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var webView: WebView
+    private lateinit var repository: FetalMovementRepository
+    private var isWebPageLoaded = false
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    private val repoChangeListener: () -> Unit = {
+        runOnUiThread {
+            notifyWebNativeDataUpdated()
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        runOnUiThread {
+            if (isWebPageLoaded) {
+                webView.evaluateJavascript(
+                    "window.__androidBridge && window.__androidBridge.onNotificationPermissionChanged && window.__androidBridge.onNotificationPermissionChanged($granted);",
+                    null
+                )
+            }
+            FetalMovementWorkScheduler.rescheduleThresholdCheck(this)
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = filePathCallback
+        filePathCallback = null
+        if (callback != null) {
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
+            callback.onReceiveValue(uris)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = 0xFFFFF9F5.toInt()
+        window.navigationBarColor = 0xFFFFF9F5.toInt()
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+
+        repository = FetalMovementRepository.getInstance(this)
+        repository.markWatchStartedToday()
+        NotificationHelper.ensureChannel(this)
+        FetalMovementWorkScheduler.ensurePeriodicWork(this)
+        FetalMovementWorkScheduler.rescheduleThresholdCheck(this)
+        FetalMovementWidgetProvider.updateAllWidgets(this)
+
+        webView = WebView(this).apply {
+            setBackgroundColor(0xFFFFF9F5.toInt())
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                allowFileAccess = true
+                allowContentAccess = true
+                @Suppress("DEPRECATION")
+                allowFileAccessFromFileURLs = true
+                mediaPlaybackRequiresUserGesture = false
+                cacheMode = WebSettings.LOAD_DEFAULT
+                textZoom = 100
+            }
+
+            addJavascriptInterface(AndroidWebBridge(), "AndroidBridge")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    if (uri.scheme == "file") {
+                        return false
+                    }
+                    try {
+                        val action = if (uri.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW
+                        startActivity(Intent(action, uri))
+                    } catch (_: Exception) {
+                    }
+                    return true
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    isWebPageLoaded = true
+                    notifyWebNativeDataUpdated()
+                }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = filePathCallback
+                    return try {
+                        val intent = fileChooserParams?.createIntent()
+                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/json"
+                            }
+                        fileChooserLauncher.launch(intent)
+                        true
+                    } catch (_: Exception) {
+                        this@MainActivity.filePathCallback?.onReceiveValue(null)
+                        this@MainActivity.filePathCallback = null
+                        false
+                    }
+                }
+            }
+        }
+
+        setContentView(webView)
+        repository.addChangeListener(repoChangeListener)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!isWebPageLoaded) {
+                    finish()
+                    return
+                }
+                webView.evaluateJavascript(
+                    "window.__androidBridge && window.__androidBridge.handleBackPress ? window.__androidBridge.handleBackPress() : false;"
+                ) { result ->
+                    if (result != "true" && !isFinishing && !isDestroyed) {
+                        finish()
+                    }
+                }
+            }
+        })
+
+        webView.loadUrl("file:///android_asset/www/index.html")
+        requestInitialNotificationPermissionIfNeeded()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notifyWebNativeDataUpdated()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        repository.markWatchStartedToday()
+        FetalMovementWidgetProvider.updateAllWidgets(this)
+        notifyWebNativeDataUpdated()
+        if (isWebPageLoaded) {
+            val permitted = NotificationHelper.areNotificationsPermitted(this)
+            webView.evaluateJavascript(
+                "window.__androidBridge && window.__androidBridge.onNotificationPermissionChanged && window.__androidBridge.onNotificationPermissionChanged($permitted);",
+                null
+            )
+        }
+    }
+
+    override fun onDestroy() {
+        repository.removeChangeListener(repoChangeListener)
+        filePathCallback?.onReceiveValue(null)
+        filePathCallback = null
+        webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun notifyWebNativeDataUpdated() {
+        if (!isWebPageLoaded) return
+        webView.evaluateJavascript(
+            "window.__androidBridge && window.__androidBridge.onNativeDataUpdated && window.__androidBridge.onNativeDataUpdated();",
+            null
+        )
+    }
+
+    private fun requestInitialNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted && !repository.hasAskedNotificationPermission()) {
+            repository.setAskedNotificationPermission(true)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun requestOrOpenNotificationSettings() {
+        if (NotificationHelper.areNotificationsPermitted(this)) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) ||
+                    !repository.hasAskedNotificationPermission()
+                ) {
+                    repository.setAskedNotificationPermission(true)
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    return
+                }
+            }
+        }
+
+        try {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    inner class AndroidWebBridge {
+
+        @JavascriptInterface
+        fun getNativeStateJson(): String {
+            val permitted = NotificationHelper.areNotificationsPermitted(applicationContext)
+            val versionName = try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+            } catch (_: Exception) {
+                "1.0.0"
+            }
+            return repository.getNativeStateJsonForWeb(permitted, versionName)
+        }
+
+        @JavascriptInterface
+        fun syncDataFromWeb(jsonStr: String, mode: String) {
+            repository.syncDataFromWeb(jsonStr, mode)
+            NotificationHelper.cancelInactivityNotification(applicationContext)
+            FetalMovementWidgetProvider.updateAllWidgets(applicationContext)
+            FetalMovementWorkScheduler.ensurePeriodicWork(applicationContext)
+            FetalMovementWorkScheduler.rescheduleThresholdCheck(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun syncPrefsFromWeb(prefsJson: String) {
+            repository.syncPrefsFromWeb(prefsJson)
+            FetalMovementWidgetProvider.updateAllWidgets(applicationContext)
+            FetalMovementWorkScheduler.ensurePeriodicWork(applicationContext)
+            FetalMovementWorkScheduler.rescheduleThresholdCheck(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun areNotificationsEnabled(): Boolean {
+            return NotificationHelper.areNotificationsPermitted(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            runOnUiThread {
+                requestOrOpenNotificationSettings()
+            }
+        }
+
+        @JavascriptInterface
+        fun sendTestNotification(): Boolean {
+            return NotificationHelper.showTestNotification(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun requestPinHomeWidget(): Boolean {
+            val appWidgetManager = AppWidgetManager.getInstance(applicationContext)
+            if (!appWidgetManager.isRequestPinAppWidgetSupported) {
+                return false
+            }
+            val provider = ComponentName(applicationContext, FetalMovementWidgetProvider::class.java)
+            runOnUiThread {
+                try {
+                    appWidgetManager.requestPinAppWidget(provider, null, null)
+                } catch (_: Exception) {
+                }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun exportJson(jsonStr: String, filename: String): Boolean {
+            return try {
+                val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                    .ifBlank { "fetal-movement-backup.json" }
+                val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+                val file = File(exportDir, safeName)
+                file.writeText(jsonStr, Charsets.UTF_8)
+
+                val uri = FileProvider.getUriForFile(
+                    this@MainActivity,
+                    "$packageName.fileprovider",
+                    file
+                )
+                runOnUiThread {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, safeName)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(shareIntent, "태동 백업 JSON 내보내기"))
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+    }
+}

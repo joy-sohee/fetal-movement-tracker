@@ -1,0 +1,34 @@
+# 개인 태동 동기화 데이터 (로컬 저장용)
+sync_data.json
+sync_data.json.tmp*
+
+# 로컬 기획/참고 문서 (저장소 업로드 제외)
+code_artifact.md
+
+# Python 캐시 및 빌드 파일
+__pycache__/
+*.py[cod]
+*$py.class
+
+# OS 임시 파일
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 편집기 / 임시 파일
+*.tmp
+*.bak
+.vscode/
+.idea/
+
+# Android 빌드 산출물 및 자동 동기화 자산
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/captures/
+android/app/src/main/assets/www/
+*.apk
+*.aab
+

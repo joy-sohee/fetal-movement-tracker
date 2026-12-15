@@ -1,0 +1,88 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 34 & Accept Licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Cache Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK artifacts
+        run: |
+          test -f android/app/build/outputs/apk/debug/app-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk fetal-movement-tracker-debug.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk fetal-movement-tracker.apk
+          ls -lh fetal-movement-tracker*.apk
+
+      - name: Upload GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fetal-movement-tracker-debug.apk
+          path: fetal-movement-tracker-debug.apk
+          if-no-files-found: error
+
+      - name: Update Rolling Android Release (android-latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f android-latest "${{ github.sha }}"
+          git push origin android-latest --force
+
+          NOTES="자동 빌드된 아기 태동 기록 Android APK입니다.
+          - 홈 화면 위젯 ('태동 +1' 즉시 기록 및 경과 시간 표시)
+          - 무태동 기준 시간(기본 120분) 백그라운드 알림
+          - Commit: ${{ github.sha }}"
+
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest fetal-movement-tracker.apk --clobber
+            gh release edit android-latest \
+              --title "아기 태동 기록 Android APK (최신)" \
+              --notes "$NOTES"
+          else
+            gh release create android-latest fetal-movement-tracker.apk \
+              --title "아기 태동 기록 Android APK (최신)" \
+              --notes "$NOTES"
+          fi

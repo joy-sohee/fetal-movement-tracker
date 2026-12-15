@@ -1,0 +1,4004 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    DATA: "fetalMovementTracker_v1_data",
+    ACTIVE_SESSION: "fetalMovementTracker_v1_activeSession",
+    ACTIVE_CONTRACTION: "fetalMovementTracker_v1_activeContraction",
+    PREFS: "fetalMovementTracker_v1_prefs",
+    PROFILE: "fetalMovementTracker_v1_profile",
+    ALERT_NOTIFIED: "fetalMovementTracker_v1_alertNotified",
+  };
+
+  const CHANNEL_NAME = "fetalMovementTracker_sync_v1";
+  const INSTANCE_ID = `inst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const isWidgetMode = new URLSearchParams(window.location.search).get("widget") === "1";
+
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 76; // r = 76 -> 477.522
+  const ONE_HOUR_MS = 60 * 60 * 1000;
+  const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  // 앱 상태
+  const state = {
+    kicks: [],
+    sessions: [],
+    contractions: [],
+    selectedFeeling: "톡톡",
+    selectedType: "kick",
+    selectedIntensity: "보통",
+    selectedTags: [],
+    lastAddedKickId: null,
+    widgetLastAddedKickId: null,
+    activeTab: "tab-record",
+    sessionSubmode: "kick", // "kick" | "contraction"
+    briefingDays: 7,
+    appWatchStartedMs: Date.now(),
+    appWatchDateKey: "",
+    userProfile: {
+      edd: "",
+      babyNickname: "",
+      hospitalPhone: "",
+      sleepWindow: {
+        enabled: true,
+        start: "23:00",
+        end: "07:30",
+      },
+      onboardingDone: false,
+    },
+    prefs: {
+      syncSessionToDaily: true,
+      floatingWidgetEnabled: true,
+      floatingWidgetCollapsed: false,
+      alertThresholdHours: 4,
+      burstDebounceSec: 2,
+      browserNotifyEnabled: false,
+      autoServerSync: true,
+      hiccupTipSeen: false,
+    },
+    activeSession: {
+      sessionId: null,
+      status: "idle", // "idle" | "running" | "paused" | "completed"
+      kicksCount: 0,
+      startedAt: null,
+      completedAt: null,
+      elapsedMsBeforePause: 0,
+      lastStartedAtMs: null,
+      linkedKickIds: [],
+      oneHourNotified: false,
+      twoHourNotified: false,
+    },
+    activeContraction: {
+      isRunning: false,
+      startedAtMs: null,
+    },
+  };
+
+  let timerIntervalId = null;
+  let contractionIntervalId = null;
+  let relativeTimeIntervalId = null;
+  let toastTimeoutId = null;
+  let modalConfirmHandler = null;
+  let modalAltHandler = null;
+  let syncChannel = null;
+  let pipWindowRef = null;
+  let pipRefs = null;
+  let swRegistration = null;
+  let deferredInstallPrompt = null;
+  let isStandaloneApp = false;
+  let isIosDevice = false;
+
+  const serverState = {
+    connected: false,
+    lanUrls: [],
+    localUrl: "",
+    lastSyncedAt: null,
+    isSyncing: false,
+  };
+
+  // DOM 캐시
+  const els = {};
+
+  function cacheDom() {
+    els.appShell = document.getElementById("appShell");
+    els.headerAppTitle = document.getElementById("headerAppTitle");
+    els.headerStageBtn = document.getElementById("headerStageBtn");
+    els.todayDateLabel = document.getElementById("todayDateLabel");
+    els.headerElapsedLabel = document.getElementById("headerElapsedLabel");
+    els.activeSessionPill = document.getElementById("activeSessionPill");
+    els.pillSessionText = document.getElementById("pillSessionText");
+    els.headerInstallBtn = document.getElementById("headerInstallBtn");
+    els.headerWidgetPopoutBtn = document.getElementById("headerWidgetPopoutBtn");
+
+    // 장시간 태동 미기록 1단계 리마인드 배너
+    els.inactivityAlertBanner = document.getElementById("inactivityAlertBanner");
+    els.alertBannerIcon = document.getElementById("alertBannerIcon");
+    els.alertBannerTitle = document.getElementById("alertBannerTitle");
+    els.alertBannerElapsedBadge = document.getElementById("alertBannerElapsedBadge");
+    els.alertBannerMessage = document.getElementById("alertBannerMessage");
+    els.alertRecordNowBtn = document.getElementById("alertRecordNowBtn");
+    els.alertStartSessionBtn = document.getElementById("alertStartSessionBtn");
+
+    // 주수별 맞춤 안내 배너
+    els.stageGuidanceBanner = document.getElementById("stageGuidanceBanner");
+    els.stageModeBadge = document.getElementById("stageModeBadge");
+    els.firstKickBadge = document.getElementById("firstKickBadge");
+    els.stageBannerActionBtn = document.getElementById("stageBannerActionBtn");
+    els.stageBannerTitle = document.getElementById("stageBannerTitle");
+    els.stageBannerDesc = document.getElementById("stageBannerDesc");
+
+    els.todayCountValue = document.getElementById("todayCountValue");
+    els.todayHiccupSub = document.getElementById("todayHiccupSub");
+    els.lastMovementTime = document.getElementById("lastMovementTime");
+    els.lastMovementRelative = document.getElementById("lastMovementRelative");
+
+    els.feelingChips = document.getElementById("feelingChips");
+    els.intensityChips = document.getElementById("intensityChips");
+    els.symptomTagChips = document.getElementById("symptomTagChips");
+    els.quickMemoInput = document.getElementById("quickMemoInput");
+    els.recordKickBtn = document.getElementById("recordKickBtn");
+    els.kickBtnHint = document.getElementById("kickBtnHint");
+    els.rippleLayer = document.getElementById("rippleLayer");
+    els.recordHiccupBtn = document.getElementById("recordHiccupBtn");
+    els.hiccupFirstTip = document.getElementById("hiccupFirstTip");
+    els.closeHiccupTipBtn = document.getElementById("closeHiccupTipBtn");
+
+    els.undoBar = document.getElementById("undoBar");
+    els.undoText = document.getElementById("undoText");
+    els.undoLastBtn = document.getElementById("undoLastBtn");
+
+    els.timelineCountBadge = document.getElementById("timelineCountBadge");
+    els.todayTimelineList = document.getElementById("todayTimelineList");
+    els.timelineEmptyState = document.getElementById("timelineEmptyState");
+
+    // 탭 2 모드 전환 & 10회 집중 측정
+    els.submodeKickBtn = document.getElementById("submodeKickBtn");
+    els.submodeContractionBtn = document.getElementById("submodeContractionBtn");
+    els.contractionLateTag = document.getElementById("contractionLateTag");
+    els.kickSessionPanel = document.getElementById("kickSessionPanel");
+    els.contractionTimerPanel = document.getElementById("contractionTimerPanel");
+
+    els.sessionStatusBadge = document.getElementById("sessionStatusBadge");
+    els.sessionOneHourNotice = document.getElementById("sessionOneHourNotice");
+    els.sessionTwoHourAlert = document.getElementById("sessionTwoHourAlert");
+    els.sessionCallHospitalBtn = document.getElementById("sessionCallHospitalBtn");
+    els.sessionSetPhoneBtn = document.getElementById("sessionSetPhoneBtn");
+    els.sessionViewSummaryBtn = document.getElementById("sessionViewSummaryBtn");
+    els.sessionProgressCircle = document.getElementById("sessionProgressCircle");
+    els.sessionTimerDisplay = document.getElementById("sessionTimerDisplay");
+    els.sessionKickCount = document.getElementById("sessionKickCount");
+    els.sessionCompleteBanner = document.getElementById("sessionCompleteBanner");
+    els.sessionCompleteTitle = document.getElementById("sessionCompleteTitle");
+    els.sessionCompleteSummary = document.getElementById("sessionCompleteSummary");
+    els.sessionTapKickBtn = document.getElementById("sessionTapKickBtn");
+    els.sessionStartPauseBtn = document.getElementById("sessionStartPauseBtn");
+    els.sessionUndoKickBtn = document.getElementById("sessionUndoKickBtn");
+    els.sessionResetBtn = document.getElementById("sessionResetBtn");
+    els.syncSessionToDaily = document.getElementById("syncSessionToDaily");
+    els.sessionHistoryCount = document.getElementById("sessionHistoryCount");
+    els.sessionHistoryList = document.getElementById("sessionHistoryList");
+    els.sessionHistoryEmpty = document.getElementById("sessionHistoryEmpty");
+
+    // 배뭉침·진통 타이머
+    els.contractionStatusBadge = document.getElementById("contractionStatusBadge");
+    els.contractionTimerLabel = document.getElementById("contractionTimerLabel");
+    els.contractionTimerDisplay = document.getElementById("contractionTimerDisplay");
+    els.contractionLastInterval = document.getElementById("contractionLastInterval");
+    els.contractionAvgInterval = document.getElementById("contractionAvgInterval");
+    els.contractionToggleBtn = document.getElementById("contractionToggleBtn");
+    els.clearContractionsBtn = document.getElementById("clearContractionsBtn");
+    els.contractionHistoryList = document.getElementById("contractionHistoryList");
+    els.contractionHistoryEmpty = document.getElementById("contractionHistoryEmpty");
+
+    // 진료실 브리핑 리포트 & 통계
+    els.briefingPeriod7Btn = document.getElementById("briefingPeriod7Btn");
+    els.briefingPeriod14Btn = document.getElementById("briefingPeriod14Btn");
+    els.briefingWeekValue = document.getElementById("briefingWeekValue");
+    els.briefingAvgSessionValue = document.getElementById("briefingAvgSessionValue");
+    els.briefingAvgDailyValue = document.getElementById("briefingAvgDailyValue");
+    els.briefingGoldenHourValue = document.getElementById("briefingGoldenHourValue");
+    els.briefingHeatmapContainer = document.getElementById("briefingHeatmapContainer");
+    els.briefingNotesCount = document.getElementById("briefingNotesCount");
+    els.briefingNotesList = document.getElementById("briefingNotesList");
+    els.briefingNotesEmpty = document.getElementById("briefingNotesEmpty");
+    els.copyBriefingBtn = document.getElementById("copyBriefingBtn");
+
+    els.peakHourBadge = document.getElementById("peakHourBadge");
+    els.hourlyChartContainer = document.getElementById("hourlyChartContainer");
+    els.weeklyAvgBadge = document.getElementById("weeklyAvgBadge");
+    els.weeklyChartContainer = document.getElementById("weeklyChartContainer");
+    els.totalKicksStored = document.getElementById("totalKicksStored");
+    els.totalSessionsStored = document.getElementById("totalSessionsStored");
+    els.exportJsonBtn = document.getElementById("exportJsonBtn");
+    els.importJsonInput = document.getElementById("importJsonInput");
+    els.resetAllDataBtn = document.getElementById("resetAllDataBtn");
+
+    // 프로필 설정
+    els.profileWeekBadge = document.getElementById("profileWeekBadge");
+    els.prefEddInput = document.getElementById("prefEddInput");
+    els.calculatedWeekPreview = document.getElementById("calculatedWeekPreview");
+    els.prefBabyNicknameInput = document.getElementById("prefBabyNicknameInput");
+    els.prefHospitalPhoneInput = document.getElementById("prefHospitalPhoneInput");
+    els.prefSleepEnabled = document.getElementById("prefSleepEnabled");
+    els.sleepTimeInputsWrap = document.getElementById("sleepTimeInputsWrap");
+    els.prefSleepStart = document.getElementById("prefSleepStart");
+    els.prefSleepEnd = document.getElementById("prefSleepEnd");
+    els.saveProfileBtn = document.getElementById("saveProfileBtn");
+    els.profileCallHospitalLink = document.getElementById("profileCallHospitalLink");
+
+    // 카운팅 & 위젯 & 알림 설정
+    els.burstDebounceChips = document.getElementById("burstDebounceChips");
+    els.prefFloatingWidgetEnabled = document.getElementById("prefFloatingWidgetEnabled");
+    els.openPipWidgetBtn = document.getElementById("openPipWidgetBtn");
+    els.openPopupWidgetBtn = document.getElementById("openPopupWidgetBtn");
+    els.widgetSupportHint = document.getElementById("widgetSupportHint");
+    els.thresholdStageHint = document.getElementById("thresholdStageHint");
+    els.alertThresholdChips = document.getElementById("alertThresholdChips");
+    els.prefBrowserNotifyEnabled = document.getElementById("prefBrowserNotifyEnabled");
+    els.notifyPermissionStatus = document.getElementById("notifyPermissionStatus");
+    els.testNotificationBtn = document.getElementById("testNotificationBtn");
+
+    // PWA 설치 & 로컬 서버 동기화 UI
+    els.startConnectCard = document.getElementById("startConnectCard");
+    els.startConnectSubtitle = document.getElementById("startConnectSubtitle");
+    els.startServerBadge = document.getElementById("startServerBadge");
+    els.startInstallBox = document.getElementById("startInstallBox");
+    els.startInstallDesc = document.getElementById("startInstallDesc");
+    els.startInstallBtn = document.getElementById("startInstallBtn");
+    els.startIosGuide = document.getElementById("startIosGuide");
+    els.startServerBox = document.getElementById("startServerBox");
+    els.startLanUrlCode = document.getElementById("startLanUrlCode");
+    els.startCopyUrlBtn = document.getElementById("startCopyUrlBtn");
+    els.quickSyncBtn = document.getElementById("quickSyncBtn");
+    els.quickSyncStatus = document.getElementById("quickSyncStatus");
+
+    els.pwaInstallStatusBadge = document.getElementById("pwaInstallStatusBadge");
+    els.pwaInstallStatusDesc = document.getElementById("pwaInstallStatusDesc");
+    els.settingsInstallBtn = document.getElementById("settingsInstallBtn");
+    els.serverSyncBadge = document.getElementById("serverSyncBadge");
+    els.serverSyncHelpText = document.getElementById("serverSyncHelpText");
+    els.serverSyncControls = document.getElementById("serverSyncControls");
+    els.settingsLanUrlCode = document.getElementById("settingsLanUrlCode");
+    els.settingsCopyUrlBtn = document.getElementById("settingsCopyUrlBtn");
+    els.serverSyncNowBtn = document.getElementById("serverSyncNowBtn");
+    els.serverLastSyncText = document.getElementById("serverLastSyncText");
+    els.prefAutoServerSync = document.getElementById("prefAutoServerSync");
+
+    // 인앱 플로팅 미니 위젯
+    els.floatingQuickWidget = document.getElementById("floatingQuickWidget");
+    els.fwExpandBtn = document.getElementById("fwExpandBtn");
+    els.fwPillText = document.getElementById("fwPillText");
+    els.fwPillKickBtn = document.getElementById("fwPillKickBtn");
+    els.fwTodayCount = document.getElementById("fwTodayCount");
+    els.fwAlertTag = document.getElementById("fwAlertTag");
+    els.fwElapsedText = document.getElementById("fwElapsedText");
+    els.fwQuickKickBtn = document.getElementById("fwQuickKickBtn");
+    els.fwPopoutBtn = document.getElementById("fwPopoutBtn");
+    els.fwCollapseBtn = document.getElementById("fwCollapseBtn");
+    els.fwHideBtn = document.getElementById("fwHideBtn");
+
+    // 독립 미니 위젯 뷰 (?widget=1)
+    els.standaloneWidgetView = document.getElementById("standaloneWidgetView");
+    els.standaloneRefs = {
+      alertBox: document.getElementById("standaloneAlertBox"),
+      alertTitle: document.getElementById("standaloneAlertTitle"),
+      alertDesc: document.getElementById("standaloneAlertDesc"),
+      todayCount: document.getElementById("standaloneTodayCount"),
+      elapsed: document.getElementById("standaloneElapsed"),
+      lastTime: document.getElementById("standaloneLastTime"),
+      kickBtn: document.getElementById("standaloneKickBtn"),
+      undoBar: document.getElementById("standaloneUndoBar"),
+      undoText: document.getElementById("standaloneUndoText"),
+      undoBtn: document.getElementById("standaloneUndoBtn"),
+    };
+
+    // 온보딩 & 2시간 안내 모달
+    els.onboardingModal = document.getElementById("onboardingModal");
+    els.onbEddInput = document.getElementById("onbEddInput");
+    els.onbWeekPreview = document.getElementById("onbWeekPreview");
+    els.onbBabyNicknameInput = document.getElementById("onbBabyNicknameInput");
+    els.onbHospitalPhoneInput = document.getElementById("onbHospitalPhoneInput");
+    els.onbSleepStart = document.getElementById("onbSleepStart");
+    els.onbSleepEnd = document.getElementById("onbSleepEnd");
+    els.onbSkipBtn = document.getElementById("onbSkipBtn");
+    els.onbSaveBtn = document.getElementById("onbSaveBtn");
+
+    els.twoHourAlertModal = document.getElementById("twoHourAlertModal");
+    els.twoHourModalMessage = document.getElementById("twoHourModalMessage");
+    els.twoHourModalCallLink = document.getElementById("twoHourModalCallLink");
+    els.twoHourModalSummaryBtn = document.getElementById("twoHourModalSummaryBtn");
+    els.twoHourModalCloseBtn = document.getElementById("twoHourModalCloseBtn");
+
+    // 네비게이션 & 모달 & 토스트
+    els.navItems = document.querySelectorAll(".nav-item");
+    els.tabPanels = document.querySelectorAll(".tab-panel");
+    els.confirmModal = document.getElementById("confirmModal");
+    els.modalTitle = document.getElementById("modalTitle");
+    els.modalMessage = document.getElementById("modalMessage");
+    els.modalActions = document.getElementById("modalActions");
+    els.toastBanner = document.getElementById("toastBanner");
+  }
+
+  // 유틸리티
+  function generateId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `id_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  }
+
+  function getLocalDateKey(dateInput = new Date()) {
+    const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function formatKoreanDateHeader(date = new Date()) {
+    const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+    const m = date.getMonth() + 1;
+    const d = date.getDate();
+    const w = weekdays[date.getDay()];
+    return `${m}월 ${d}일 (${w}) · 오늘의 소중한 움직임`;
+  }
+
+  function formatKoreanTime(isoString) {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "-";
+    const h = d.getHours();
+    const min = String(d.getMinutes()).padStart(2, "0");
+    const period = h < 12 ? "오전" : "오후";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${period} ${h12}:${min}`;
+  }
+
+  function formatKoreanDateTimeShort(isoString) {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "-";
+    return `${d.getMonth() + 1}/${d.getDate()} ${formatKoreanTime(isoString)}`;
+  }
+
+  function formatElapsedFromMs(diffMs) {
+    if (Number.isNaN(diffMs) || diffMs < 0) return "방금 전";
+    const diffSec = Math.floor(diffMs / 1000);
+    if (diffSec < 45) return "방금 전";
+    const totalMins = Math.floor(diffSec / 60);
+    if (totalMins < 1) return "방금 전";
+    if (totalMins < 60) return `${totalMins}분 전`;
+    const hours = Math.floor(totalMins / 60);
+    const remMins = totalMins % 60;
+    if (hours < 24) {
+      return remMins > 0 ? `${hours}시간 ${remMins}분 경과` : `${hours}시간 경과`;
+    }
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return remHours > 0 ? `${days}일 ${remHours}시간 경과` : `${days}일 경과`;
+  }
+
+  function formatTimerMMSS(totalMs) {
+    const totalSec = Math.max(0, Math.floor(totalMs / 1000));
+    const hours = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    if (hours > 0) {
+      return `${hours}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function formatDurationKorean(totalSec) {
+    const s = Math.max(0, Math.round(totalSec));
+    const hours = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const parts = [];
+    if (hours > 0) parts.push(`${hours}시간`);
+    if (mins > 0) parts.push(`${mins}분`);
+    if (secs > 0 || parts.length === 0) parts.push(`${secs}초`);
+    return parts.join(" ");
+  }
+
+  function getBabyDisplayName() {
+    const raw = (state.userProfile.babyNickname || "").trim();
+    return raw || "아기";
+  }
+
+  function getBabySubjectParticle(name) {
+    if (!name) return "가";
+    const lastChar = name.charCodeAt(name.length - 1);
+    if (lastChar >= 0xAC00 && lastChar <= 0xD7A3) {
+      return (lastChar - 0xAC00) % 28 > 0 ? "이" : "가";
+    }
+    return "가";
+  }
+
+  function sanitizeTelHref(phone) {
+    const cleaned = String(phone || "").replace(/[^0-9+*#,]/g, "");
+    return cleaned ? `tel:${cleaned}` : "";
+  }
+
+  // 임신 주수 계산 & 구간 판별
+  function parseTimeMinutes(hhmm, fallback) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || ""));
+    if (!match) return fallback;
+    const h = Number(match[1]);
+    const m = Number(match[2]);
+    if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+    return h * 60 + m;
+  }
+
+  function calculateGestationalAge(eddStr, refDate = new Date()) {
+    if (!eddStr || !/^\d{4}-\d{2}-\d{2}$/.test(eddStr)) return null;
+    const [ey, em, ed] = eddStr.split("-").map(Number);
+    const eddUtc = Date.UTC(ey, em - 1, ed);
+    const refUtc = Date.UTC(refDate.getFullYear(), refDate.getMonth(), refDate.getDate());
+    const diffDays = Math.round((refUtc - eddUtc) / DAY_MS);
+    const totalDays = 280 + diffDays;
+    if (totalDays < 0 || totalDays > 315) return null;
+    return {
+      weeks: Math.floor(totalDays / 7),
+      days: totalDays % 7,
+      totalDays,
+      daysUntilEdd: -diffDays,
+    };
+  }
+
+  function getGestationalStageInfo(refDate = new Date()) {
+    const ga = calculateGestationalAge(state.userProfile.edd, refDate);
+    if (!ga) {
+      return {
+        key: "unset",
+        shortLabel: "주수 설정",
+        modeBadge: "표준 모드",
+        ga: null,
+        alertsMode: "standard",
+      };
+    }
+
+    const weekText = `${ga.weeks}주 ${ga.days}일`;
+    if (ga.weeks < 24) {
+      return {
+        key: "early",
+        shortLabel: weekText,
+        modeBadge: `태동 인지 초기 (${weekText})`,
+        ga,
+        alertsMode: "disabled",
+      };
+    }
+    if (ga.weeks <= 27) {
+      return {
+        key: "pattern",
+        shortLabel: weekText,
+        modeBadge: `패턴 형성기 (${weekText})`,
+        ga,
+        alertsMode: "gentle",
+      };
+    }
+    if (ga.weeks <= 35) {
+      return {
+        key: "standard",
+        shortLabel: weekText,
+        modeBadge: `표준 관리기 (${weekText})`,
+        ga,
+        alertsMode: "standard",
+      };
+    }
+    return {
+      key: "late",
+      shortLabel: weekText,
+      modeBadge: `만삭·대기기 (${weekText})`,
+      ga,
+      alertsMode: "standard",
+    };
+  }
+
+  // 취침 시간대(방해금지) 계산
+  function isWithinSleepWindow(date = new Date(), sleepWindow = state.userProfile.sleepWindow) {
+    if (!sleepWindow || !sleepWindow.enabled) return false;
+    const startMin = parseTimeMinutes(sleepWindow.start, 23 * 60);
+    const endMin = parseTimeMinutes(sleepWindow.end, 7 * 60 + 30);
+    if (startMin === endMin) return false;
+    const curMin = date.getHours() * 60 + date.getMinutes();
+    if (startMin < endMin) {
+      return curMin >= startMin && curMin < endMin;
+    }
+    return curMin >= startMin || curMin < endMin;
+  }
+
+  function computeActiveElapsedMs(startMs, endMs, sleepWindow = state.userProfile.sleepWindow) {
+    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return 0;
+    const rawElapsed = endMs - startMs;
+    if (!sleepWindow || !sleepWindow.enabled) return rawElapsed;
+
+    const startMin = parseTimeMinutes(sleepWindow.start, 23 * 60);
+    const endMin = parseTimeMinutes(sleepWindow.end, 7 * 60 + 30);
+    if (startMin === endMin) return rawElapsed;
+
+    const minOverlapStart = Math.max(startMs, endMs - 7 * DAY_MS);
+    const cursor = new Date(minOverlapStart);
+    cursor.setHours(0, 0, 0, 0);
+
+    let sleepOverlapMs = 0;
+    let safety = 0;
+    while (cursor.getTime() <= endMs && safety < 10) {
+      safety += 1;
+      const dayMidnightMs = cursor.getTime();
+      const intervals = [];
+      if (startMin > endMin) {
+        intervals.push([dayMidnightMs, dayMidnightMs + endMin * 60000]);
+        intervals.push([dayMidnightMs + startMin * 60000, dayMidnightMs + 1440 * 60000]);
+      } else {
+        intervals.push([dayMidnightMs + startMin * 60000, dayMidnightMs + endMin * 60000]);
+      }
+      intervals.forEach(([ivStart, ivEnd]) => {
+        const overlap = Math.min(endMs, ivEnd) - Math.max(startMs, ivStart);
+        if (overlap > 0) sleepOverlapMs += overlap;
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    return Math.max(0, rawElapsed - sleepOverlapMs);
+  }
+
+  function showToast(message) {
+    if (!els.toastBanner) return;
+    els.toastBanner.textContent = message;
+    els.toastBanner.classList.remove("hidden");
+    clearTimeout(toastTimeoutId);
+    toastTimeoutId = setTimeout(() => {
+      els.toastBanner.classList.add("hidden");
+    }, 2800);
+  }
+
+  function broadcastSync(reason = "update") {
+    if (!syncChannel) return;
+    try {
+      syncChannel.postMessage({ type: "sync", reason, senderId: INSTANCE_ID, ts: Date.now() });
+    } catch (err) {
+      // BroadcastChannel 오류 무시
+    }
+  }
+
+  // 안드로이드 네이티브 브리지 연동
+  function getAndroidBridge() {
+    if (typeof window !== "undefined" && window.AndroidBridge && typeof window.AndroidBridge === "object") {
+      return window.AndroidBridge;
+    }
+    return null;
+  }
+
+  function syncDataToAndroidBridge({ mode = "merge", ackedIds = [] } = {}) {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.syncDataFromWeb !== "function") return;
+    try {
+      const payload = JSON.stringify({
+        version: 2,
+        kicks: state.kicks,
+        sessions: state.sessions,
+        ackedWidgetKickIds: Array.isArray(ackedIds) ? ackedIds : [],
+      });
+      bridge.syncDataFromWeb(payload, mode);
+    } catch (err) {
+      console.warn("AndroidBridge 데이터 동기화 오류:", err);
+    }
+  }
+
+  function syncPrefsToAndroidBridge() {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.syncPrefsFromWeb !== "function") return;
+    try {
+      const payload = JSON.stringify({
+        alertThresholdHours: Number(state.prefs.alertThresholdHours),
+        nativeNotifyEnabled: Boolean(state.prefs.browserNotifyEnabled),
+        edd: state.userProfile.edd || "",
+        babyNickname: state.userProfile.babyNickname || "",
+        sleepEnabled: Boolean(state.userProfile.sleepWindow.enabled),
+        sleepStart: state.userProfile.sleepWindow.start || "23:00",
+        sleepEnd: state.userProfile.sleepWindow.end || "07:30",
+      });
+      bridge.syncPrefsFromWeb(payload);
+    } catch (err) {
+      console.warn("AndroidBridge 설정 동기화 오류:", err);
+    }
+  }
+
+  function pullFromAndroidBridge({ isInit = false, showToastOnNew = false } = {}) {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.getNativeStateJson !== "function") return false;
+
+    try {
+      const raw = bridge.getNativeStateJson();
+      if (!raw) return false;
+      const nativeState = JSON.parse(raw);
+      if (!nativeState || typeof nativeState !== "object") return false;
+
+      const nativeKicks = (Array.isArray(nativeState.kicks) ? nativeState.kicks : [])
+        .map(normalizeImportedKick)
+        .filter(Boolean);
+      const nativeSessions = (Array.isArray(nativeState.sessions) ? nativeState.sessions : [])
+        .map(normalizeImportedSession)
+        .filter(Boolean);
+      const pendingKicks = (Array.isArray(nativeState.pendingWidgetKicks) ? nativeState.pendingWidgetKicks : [])
+        .map(normalizeImportedKick)
+        .filter(Boolean);
+
+      let changed = false;
+      let addedWidgetCount = 0;
+
+      if (isInit && state.kicks.length === 0 && state.sessions.length === 0 && (nativeKicks.length > 0 || nativeSessions.length > 0)) {
+        state.kicks = nativeKicks;
+        state.sessions = nativeSessions;
+        state.kicks.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        state.sessions.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+        addedWidgetCount = pendingKicks.length;
+        changed = true;
+      } else if (pendingKicks.length > 0) {
+        const existingIds = new Set(state.kicks.map((k) => k.id));
+        pendingKicks.forEach((k) => {
+          if (!existingIds.has(k.id)) {
+            state.kicks.push(k);
+            existingIds.add(k.id);
+            addedWidgetCount += 1;
+            changed = true;
+          }
+        });
+        if (changed) {
+          state.kicks.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+        }
+      }
+
+      if (changed) {
+        saveMainData({ skipAutoSync: true, skipAndroidSync: true });
+      }
+
+      if (pendingKicks.length > 0) {
+        syncDataToAndroidBridge({
+          mode: "merge",
+          ackedIds: pendingKicks.map((k) => k.id),
+        });
+      } else if (isInit && !nativeState.hasNativeData && (state.kicks.length > 0 || state.sessions.length > 0)) {
+        syncDataToAndroidBridge({ mode: "merge", ackedIds: [] });
+      }
+
+      if (isInit) {
+        if (!localStorage.getItem(STORAGE_KEYS.PREFS) && nativeState.prefs) {
+          if ([0, 1, 2, 3, 4].includes(Number(nativeState.prefs.alertThresholdHours))) {
+            state.prefs.alertThresholdHours = Number(nativeState.prefs.alertThresholdHours);
+          }
+          if (typeof nativeState.prefs.nativeNotifyEnabled === "boolean") {
+            state.prefs.browserNotifyEnabled = nativeState.prefs.nativeNotifyEnabled;
+          }
+          savePrefs({ skipAndroidSync: true });
+        } else {
+          syncPrefsToAndroidBridge();
+        }
+      }
+
+      if (!isInit && changed) {
+        renderAll();
+      }
+      if (showToastOnNew && addedWidgetCount > 0 && !isWidgetMode) {
+        showToast(`홈 위젯에서 기록한 태동 ${addedWidgetCount}건을 반영했어요.`);
+      }
+      return changed;
+    } catch (err) {
+      console.warn("AndroidBridge 데이터 불러오기 오류:", err);
+      return false;
+    }
+  }
+
+  // 데이터 정규화
+  function normalizeImportedKick(item) {
+    if (!item || typeof item !== "object" || !item.timestamp) return null;
+    const d = new Date(item.timestamp);
+    if (Number.isNaN(d.getTime())) return null;
+    const type = ["kick", "roll", "hiccup"].includes(item.type) ? item.type : "kick";
+    const defaultFeeling = type === "hiccup" ? "딸꾹질" : type === "roll" ? "꾸물" : "톡톡";
+    const validFeelings = ["보글보글", "톡톡", "꾸물", "쿵", "딸꾹질"];
+    return {
+      id: typeof item.id === "string" && item.id ? item.id : generateId(),
+      timestamp: d.toISOString(),
+      dateKey: typeof item.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.dateKey) ? item.dateKey : getLocalDateKey(d),
+      type,
+      feeling: validFeelings.includes(item.feeling) ? item.feeling : defaultFeeling,
+      intensity: ["약함", "보통", "강함", "-"].includes(item.intensity) ? item.intensity : (type === "hiccup" ? "-" : "보통"),
+      burstCount: Math.max(1, Number(item.burstCount) || 1),
+      tags: Array.isArray(item.tags) ? item.tags.filter((t) => typeof t === "string").slice(0, 8) : [],
+      memo: typeof item.memo === "string" ? item.memo.slice(0, 120) : "",
+      gestationalWeek: Number.isFinite(Number(item.gestationalWeek)) ? Number(item.gestationalWeek) : null,
+      gestationalDay: Number.isFinite(Number(item.gestationalDay)) ? Number(item.gestationalDay) : null,
+      sessionId: typeof item.sessionId === "string" && item.sessionId ? item.sessionId : null,
+      source: ["manual", "session", "widget"].includes(item.source) ? item.source : "manual",
+    };
+  }
+
+  function normalizeImportedSession(item) {
+    if (!item || typeof item !== "object" || (!item.completedAt && !item.endTime)) return null;
+    const completed = new Date(item.completedAt || item.endTime);
+    if (Number.isNaN(completed.getTime())) return null;
+    const started = item.startedAt && !Number.isNaN(new Date(item.startedAt).getTime())
+      ? new Date(item.startedAt).toISOString()
+      : completed.toISOString();
+    const recordedCount = Number.isFinite(Number(item.recordedCount))
+      ? Number(item.recordedCount)
+      : (Number(item.kicksCount) || 10);
+    const status = ["completed", "incomplete_alert"].includes(item.status)
+      ? item.status
+      : (recordedCount >= 10 ? "completed" : "incomplete_alert");
+    return {
+      id: typeof item.id === "string" && item.id ? item.id : generateId(),
+      startedAt: started,
+      completedAt: completed.toISOString(),
+      durationSec: Math.max(1, Number(item.durationSec) || 1),
+      targetCount: Number(item.targetCount) || 10,
+      recordedCount,
+      kicksCount: recordedCount,
+      status,
+    };
+  }
+
+  function normalizeImportedContraction(item) {
+    if (!item || typeof item !== "object" || !item.startTime) return null;
+    const start = new Date(item.startTime);
+    if (Number.isNaN(start.getTime())) return null;
+    const end = item.endTime && !Number.isNaN(new Date(item.endTime).getTime())
+      ? new Date(item.endTime)
+      : start;
+    return {
+      id: typeof item.id === "string" && item.id ? item.id : generateId(),
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      dateKey: typeof item.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.dateKey) ? item.dateKey : getLocalDateKey(start),
+      durationSec: Math.max(1, Number(item.durationSec) || 1),
+      intervalSec: Number.isFinite(Number(item.intervalSec)) && Number(item.intervalSec) > 0 ? Number(item.intervalSec) : null,
+    };
+  }
+
+  function normalizeUserProfile(raw) {
+    const base = {
+      edd: "",
+      babyNickname: "",
+      hospitalPhone: "",
+      sleepWindow: { enabled: true, start: "23:00", end: "07:30" },
+      onboardingDone: false,
+    };
+    if (!raw || typeof raw !== "object") return base;
+    if (typeof raw.edd === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.edd)) {
+      base.edd = raw.edd;
+    }
+    if (typeof raw.babyNickname === "string") {
+      base.babyNickname = raw.babyNickname.trim().slice(0, 20);
+    }
+    if (typeof raw.hospitalPhone === "string") {
+      base.hospitalPhone = raw.hospitalPhone.trim().slice(0, 25);
+    }
+    if (raw.sleepWindow && typeof raw.sleepWindow === "object") {
+      base.sleepWindow = {
+        enabled: typeof raw.sleepWindow.enabled === "boolean" ? raw.sleepWindow.enabled : true,
+        start: /^\d{2}:\d{2}$/.test(raw.sleepWindow.start) ? raw.sleepWindow.start : "23:00",
+        end: /^\d{2}:\d{2}$/.test(raw.sleepWindow.end) ? raw.sleepWindow.end : "07:30",
+      };
+    }
+    if (typeof raw.onboardingDone === "boolean") {
+      base.onboardingDone = raw.onboardingDone;
+    }
+    return base;
+  }
+
+  // 저장소 관리
+  function loadState() {
+    state.kicks = [];
+    state.sessions = [];
+    state.contractions = [];
+    try {
+      const rawData = localStorage.getItem(STORAGE_KEYS.DATA);
+      if (rawData) {
+        const parsed = JSON.parse(rawData);
+        if (Array.isArray(parsed.kicks)) {
+          state.kicks = parsed.kicks.map(normalizeImportedKick).filter(Boolean);
+        }
+        if (Array.isArray(parsed.sessions)) {
+          state.sessions = parsed.sessions.map(normalizeImportedSession).filter(Boolean);
+        }
+        if (Array.isArray(parsed.contractions)) {
+          state.contractions = parsed.contractions.map(normalizeImportedContraction).filter(Boolean);
+        }
+      }
+    } catch (err) {
+      console.error("기록 데이터 불러오기 오류:", err);
+    }
+
+    try {
+      const rawProfile = localStorage.getItem(STORAGE_KEYS.PROFILE);
+      if (rawProfile) {
+        state.userProfile = normalizeUserProfile(JSON.parse(rawProfile));
+      }
+    } catch (err) {
+      console.error("프로필 불러오기 오류:", err);
+    }
+
+    try {
+      const rawSession = localStorage.getItem(STORAGE_KEYS.ACTIVE_SESSION);
+      if (rawSession) {
+        const parsed = JSON.parse(rawSession);
+        if (parsed && typeof parsed === "object" && parsed.status) {
+          state.activeSession = {
+            sessionId: parsed.sessionId || null,
+            status: parsed.status,
+            kicksCount: Number(parsed.kicksCount) || 0,
+            startedAt: parsed.startedAt || null,
+            completedAt: parsed.completedAt || null,
+            elapsedMsBeforePause: Number(parsed.elapsedMsBeforePause) || 0,
+            lastStartedAtMs: parsed.lastStartedAtMs ? Number(parsed.lastStartedAtMs) : null,
+            linkedKickIds: Array.isArray(parsed.linkedKickIds) ? parsed.linkedKickIds : [],
+            oneHourNotified: Boolean(parsed.oneHourNotified),
+            twoHourNotified: Boolean(parsed.twoHourNotified),
+          };
+        }
+      }
+    } catch (err) {
+      console.error("측정 세션 불러오기 오류:", err);
+    }
+
+    try {
+      const rawContraction = localStorage.getItem(STORAGE_KEYS.ACTIVE_CONTRACTION);
+      if (rawContraction) {
+        const parsed = JSON.parse(rawContraction);
+        if (parsed && typeof parsed === "object") {
+          state.activeContraction = {
+            isRunning: Boolean(parsed.isRunning),
+            startedAtMs: parsed.startedAtMs ? Number(parsed.startedAtMs) : null,
+          };
+        }
+      }
+    } catch (err) {
+      console.error("진통 타이머 불러오기 오류:", err);
+    }
+
+    let hasSavedPrefs = false;
+    try {
+      const rawPrefs = localStorage.getItem(STORAGE_KEYS.PREFS);
+      if (rawPrefs) {
+        hasSavedPrefs = true;
+        const parsed = JSON.parse(rawPrefs);
+        if (typeof parsed.syncSessionToDaily === "boolean") {
+          state.prefs.syncSessionToDaily = parsed.syncSessionToDaily;
+        }
+        if (typeof parsed.floatingWidgetEnabled === "boolean") {
+          state.prefs.floatingWidgetEnabled = parsed.floatingWidgetEnabled;
+        }
+        if (typeof parsed.floatingWidgetCollapsed === "boolean") {
+          state.prefs.floatingWidgetCollapsed = parsed.floatingWidgetCollapsed;
+        }
+        if ([0, 1, 2, 3, 4].includes(Number(parsed.alertThresholdHours))) {
+          state.prefs.alertThresholdHours = Number(parsed.alertThresholdHours);
+        }
+        if ([0, 1.5, 2].includes(Number(parsed.burstDebounceSec))) {
+          state.prefs.burstDebounceSec = Number(parsed.burstDebounceSec);
+        }
+        if (typeof parsed.browserNotifyEnabled === "boolean") {
+          state.prefs.browserNotifyEnabled = parsed.browserNotifyEnabled;
+        }
+        if (typeof parsed.autoServerSync === "boolean") {
+          state.prefs.autoServerSync = parsed.autoServerSync;
+        }
+        if (typeof parsed.hiccupTipSeen === "boolean") {
+          state.prefs.hiccupTipSeen = parsed.hiccupTipSeen;
+        }
+      }
+    } catch (err) {
+      console.error("설정 불러오기 오류:", err);
+    }
+
+    if (!hasSavedPrefs && getAndroidBridge()) {
+      state.prefs.browserNotifyEnabled = true;
+    }
+  }
+
+  function saveMainData({ skipAutoSync = false, syncMode = "merge", skipAndroidSync = false } = {}) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.DATA,
+        JSON.stringify({
+          version: 2,
+          kicks: state.kicks,
+          sessions: state.sessions,
+          contractions: state.contractions,
+        })
+      );
+      broadcastSync("data");
+      if (!skipAndroidSync) {
+        syncDataToAndroidBridge({ mode: syncMode, ackedIds: [] });
+      }
+      if (!skipAutoSync && serverState.connected && state.prefs.autoServerSync) {
+        syncWithServer({ mode: syncMode, silent: true });
+      }
+    } catch (err) {
+      console.error("기록 데이터 저장 오류:", err);
+      showToast("저장 공간이 부족해 데이터를 저장하지 못했어요.");
+    }
+  }
+
+  function saveUserProfile({ skipAutoSync = false, skipAndroidSync = false } = {}) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(state.userProfile));
+      broadcastSync("profile");
+      if (!skipAndroidSync) {
+        syncPrefsToAndroidBridge();
+      }
+      if (!skipAutoSync && serverState.connected && state.prefs.autoServerSync) {
+        syncWithServer({ mode: "merge", silent: true });
+      }
+    } catch (err) {
+      console.error("프로필 저장 오류:", err);
+    }
+  }
+
+  function saveActiveSession() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_SESSION, JSON.stringify(state.activeSession));
+      broadcastSync("session");
+    } catch (err) {
+      console.error("세션 저장 오류:", err);
+    }
+  }
+
+  function saveActiveContraction() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.ACTIVE_CONTRACTION, JSON.stringify(state.activeContraction));
+    } catch (err) {
+      console.error("진통 타이머 저장 오류:", err);
+    }
+  }
+
+  function savePrefs({ skipAndroidSync = false } = {}) {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(state.prefs));
+      broadcastSync("prefs");
+      if (!skipAndroidSync) {
+        syncPrefsToAndroidBridge();
+      }
+    } catch (err) {
+      console.error("설정 저장 오류:", err);
+    }
+  }
+
+  // 데이터 파생
+  function isValidMovement(k) {
+    return k && k.type !== "hiccup";
+  }
+
+  function getTodayAllRecords() {
+    const todayKey = getLocalDateKey();
+    return state.kicks
+      .filter((k) => k.dateKey === todayKey)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+
+  function getTodayValidKicks() {
+    const todayKey = getLocalDateKey();
+    return state.kicks
+      .filter((k) => k.dateKey === todayKey && isValidMovement(k))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+
+  function getTodayHiccups() {
+    const todayKey = getLocalDateKey();
+    return state.kicks.filter((k) => k.dateKey === todayKey && k.type === "hiccup");
+  }
+
+  function getFirstValidMovement() {
+    const valid = state.kicks
+      .filter(isValidMovement)
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+    return valid.length > 0 ? valid[0] : null;
+  }
+
+  function getActiveSessionElapsedMs() {
+    const s = state.activeSession;
+    if (s.status === "running" && s.lastStartedAtMs) {
+      return s.elapsedMsBeforePause + Math.max(0, Date.now() - s.lastStartedAtMs);
+    }
+    return s.elapsedMsBeforePause;
+  }
+
+  function getInactivityStatus() {
+    const now = new Date();
+    const nowMs = now.getTime();
+    const todayKey = getLocalDateKey(now);
+    if (state.appWatchDateKey !== todayKey) {
+      state.appWatchDateKey = todayKey;
+      state.appWatchStartedMs = nowMs;
+    }
+
+    const stage = getGestationalStageInfo(now);
+    const todayValidKicks = getTodayValidKicks();
+    const todayHiccups = getTodayHiccups();
+    const thresholdHours = Number(state.prefs.alertThresholdHours);
+    const hasTodayKick = todayValidKicks.length > 0;
+    const latestKick = hasTodayKick ? todayValidKicks[0] : null;
+    const referenceMs = hasTodayKick ? new Date(latestKick.timestamp).getTime() : state.appWatchStartedMs;
+    const referenceIso = hasTodayKick ? latestKick.timestamp : new Date(state.appWatchStartedMs).toISOString();
+
+    const rawElapsedMs = Math.max(0, nowMs - referenceMs);
+    const activeElapsedMs = computeActiveElapsedMs(referenceMs, nowMs, state.userProfile.sleepWindow);
+    const inSleepWindow = isWithinSleepWindow(now, state.userProfile.sleepWindow);
+
+    const elapsedText = formatElapsedFromMs(rawElapsedMs);
+    const activeElapsedText = formatElapsedFromMs(activeElapsedMs);
+    const thresholdMs = thresholdHours * ONE_HOUR_MS;
+
+    const pastThreshold = !inSleepWindow && thresholdHours > 0 && activeElapsedMs >= thresholdMs;
+    const isOverdue = stage.alertsMode === "standard" && pastThreshold;
+    const isGentleRemind = stage.alertsMode === "gentle" && pastThreshold;
+    const alertsDisabledByStage = stage.alertsMode === "disabled";
+
+    const cycleKey = `${referenceIso}_${thresholdHours}_${stage.key}`;
+
+    return {
+      stage,
+      todayCount: todayValidKicks.length,
+      todayHiccupCount: todayHiccups.length,
+      latestKick,
+      hasTodayKick,
+      referenceMs,
+      referenceIso,
+      elapsedMs: rawElapsedMs,
+      activeElapsedMs,
+      elapsedText,
+      activeElapsedText,
+      inSleepWindow,
+      thresholdHours,
+      isOverdue,
+      isGentleRemind,
+      alertsDisabledByStage,
+      cycleKey,
+    };
+  }
+
+  // 애니메이션 피드백
+  function triggerKickFeedback() {
+    if (!els.recordKickBtn || !els.rippleLayer) return;
+    const btn = els.recordKickBtn;
+    btn.classList.remove("is-tapped");
+    void btn.offsetWidth;
+    btn.classList.add("is-tapped");
+    setTimeout(() => btn.classList.remove("is-tapped"), 160);
+
+    const ripple = document.createElement("span");
+    ripple.className = "kick-ripple";
+    els.rippleLayer.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 800);
+
+    const symbols = ["♡", "♥", "✨"];
+    const floatEl = document.createElement("span");
+    floatEl.className = "kick-float-heart";
+    floatEl.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+    const offsetX = Math.round((Math.random() - 0.5) * 72);
+    floatEl.style.left = `calc(50% + ${offsetX}px)`;
+    floatEl.style.top = "36%";
+    els.rippleLayer.appendChild(floatEl);
+    setTimeout(() => floatEl.remove(), 900);
+  }
+
+  // 연타(다다닥 움직임) 쿨다운 처리
+  function tryCoalesceBurstKick(nowMs = Date.now()) {
+    const debounceSec = Number(state.prefs.burstDebounceSec) || 0;
+    if (debounceSec <= 0) return null;
+    const validToday = getTodayValidKicks();
+    if (validToday.length === 0) return null;
+    const latest = validToday[0];
+    const latestMs = new Date(latest.timestamp).getTime();
+    if (nowMs - latestMs <= debounceSec * 1000) {
+      latest.burstCount = (Number(latest.burstCount) || 1) + 1;
+      saveMainData();
+      return latest;
+    }
+    return null;
+  }
+
+  // 태동/딸꾹질 기록 추가 / 실행 취소 / 삭제
+  function addKickRecord({ type = "kick", feeling, intensity, tags = [], memo = "", sessionId = null, source = "manual" }) {
+    const now = new Date();
+    const ga = calculateGestationalAge(state.userProfile.edd, now);
+    const record = {
+      id: generateId(),
+      timestamp: now.toISOString(),
+      dateKey: getLocalDateKey(now),
+      type,
+      feeling,
+      intensity,
+      burstCount: 1,
+      tags: Array.isArray(tags) ? [...tags] : [],
+      memo: memo.trim(),
+      gestationalWeek: ga ? ga.weeks : null,
+      gestationalDay: ga ? ga.days : null,
+      sessionId,
+      source,
+    };
+    state.kicks.push(record);
+    saveMainData();
+    return record;
+  }
+
+  function clearQuickInputs() {
+    els.quickMemoInput.value = "";
+    state.selectedTags = [];
+    if (els.symptomTagChips) {
+      els.symptomTagChips.querySelectorAll(".tag-chip").forEach((c) => c.classList.remove("active"));
+    }
+  }
+
+  function handleQuickKickRecord() {
+    const nowMs = Date.now();
+    const coalesced = tryCoalesceBurstKick(nowMs);
+    if (coalesced) {
+      triggerKickFeedback();
+      state.lastAddedKickId = coalesced.id;
+      els.undoText.textContent = `연속 움직임 ${coalesced.burstCount}회 · 1회 에피소드로 묶여 기록됨`;
+      els.undoBar.classList.remove("hidden");
+      showToast("짧은 연속 움직임은 의학 기준에 따라 1회로 묶어 기록해요.");
+      renderAll();
+      return;
+    }
+
+    const memo = els.quickMemoInput.value.trim();
+    const created = addKickRecord({
+      type: state.selectedType || "kick",
+      feeling: state.selectedFeeling,
+      intensity: state.selectedIntensity,
+      tags: state.selectedTags,
+      memo,
+      source: "manual",
+    });
+
+    clearQuickInputs();
+    state.lastAddedKickId = created.id;
+    triggerKickFeedback();
+
+    const tagText = created.tags.length > 0 ? ` ${created.tags.join(" ")}` : "";
+    els.undoText.textContent = `${formatKoreanTime(created.timestamp)} · ${created.feeling}(${created.intensity})${tagText} 기록됨`;
+    els.undoBar.classList.remove("hidden");
+
+    renderAll();
+  }
+
+  function handleHiccupRecord() {
+    const memo = els.quickMemoInput.value.trim();
+    const created = addKickRecord({
+      type: "hiccup",
+      feeling: "딸꾹질",
+      intensity: "-",
+      tags: state.selectedTags,
+      memo,
+      source: "manual",
+    });
+
+    clearQuickInputs();
+    state.lastAddedKickId = created.id;
+
+    els.undoText.textContent = `${formatKoreanTime(created.timestamp)} · 딸꾹질 기록됨 (태동 횟수 제외)`;
+    els.undoBar.classList.remove("hidden");
+
+    if (!state.prefs.hiccupTipSeen && els.hiccupFirstTip) {
+      els.hiccupFirstTip.classList.remove("hidden");
+    } else {
+      showToast("딸꾹질을 기록했어요. (태동 횟수에는 포함되지 않아요)");
+    }
+
+    renderAll();
+  }
+
+  function handleWidgetQuickKick({ fromStandalone = false, showFeedback = true } = {}) {
+    const nowMs = Date.now();
+    const coalesced = tryCoalesceBurstKick(nowMs);
+    let targetKick = coalesced;
+    if (!targetKick) {
+      targetKick = addKickRecord({
+        type: state.selectedType || "kick",
+        feeling: state.selectedFeeling || "톡톡",
+        intensity: state.selectedIntensity || "보통",
+        memo: "",
+        source: "widget",
+      });
+    }
+
+    state.lastAddedKickId = targetKick.id;
+    state.widgetLastAddedKickId = targetKick.id;
+
+    if (!isWidgetMode && els.undoText && els.undoBar) {
+      els.undoText.textContent = coalesced
+        ? `연속 움직임 ${coalesced.burstCount}회 (1회 인정)`
+        : `${formatKoreanTime(targetKick.timestamp)} · 위젯으로 기록됨`;
+      els.undoBar.classList.remove("hidden");
+    }
+
+    if (fromStandalone && els.standaloneRefs.kickBtn) {
+      els.standaloneRefs.kickBtn.classList.remove("is-tapped");
+      void els.standaloneRefs.kickBtn.offsetWidth;
+      els.standaloneRefs.kickBtn.classList.add("is-tapped");
+      setTimeout(() => els.standaloneRefs.kickBtn.classList.remove("is-tapped"), 160);
+    }
+
+    if (pipRefs && pipRefs.kickBtn) {
+      pipRefs.kickBtn.classList.remove("is-tapped");
+      void pipRefs.kickBtn.offsetWidth;
+      pipRefs.kickBtn.classList.add("is-tapped");
+      setTimeout(() => {
+        if (pipRefs && pipRefs.kickBtn) pipRefs.kickBtn.classList.remove("is-tapped");
+      }, 160);
+    }
+
+    if (showFeedback && !isWidgetMode) {
+      showToast(coalesced ? "연속 움직임을 1회로 묶어 기록했어요." : "간편 위젯으로 태동을 기록했어요.");
+    }
+
+    renderAll();
+  }
+
+  function handleWidgetUndoKick() {
+    if (!state.widgetLastAddedKickId) return;
+    const idx = state.kicks.findIndex((k) => k.id === state.widgetLastAddedKickId);
+    if (idx !== -1) {
+      state.kicks.splice(idx, 1);
+      saveMainData({ syncMode: "replace" });
+    }
+    if (state.lastAddedKickId === state.widgetLastAddedKickId) {
+      state.lastAddedKickId = null;
+      if (els.undoBar) els.undoBar.classList.add("hidden");
+    }
+    state.widgetLastAddedKickId = null;
+    renderAll();
+  }
+
+  function handleUndoLastKick() {
+    if (!state.lastAddedKickId) return;
+    const idx = state.kicks.findIndex((k) => k.id === state.lastAddedKickId);
+    if (idx !== -1) {
+      state.kicks.splice(idx, 1);
+      saveMainData({ syncMode: "replace" });
+      showToast("방금 기록을 취소했어요.");
+    }
+    state.lastAddedKickId = null;
+    els.undoBar.classList.add("hidden");
+    renderAll();
+  }
+
+  function deleteKickById(id) {
+    const idx = state.kicks.findIndex((k) => k.id === id);
+    if (idx === -1) return;
+    state.kicks.splice(idx, 1);
+    if (state.lastAddedKickId === id) {
+      state.lastAddedKickId = null;
+      els.undoBar.classList.add("hidden");
+    }
+    saveMainData({ syncMode: "replace" });
+    showToast("선택한 기록을 삭제했어요.");
+    renderAll();
+  }
+
+  // 10회 집중 측정 로직 (1시간/2시간 단계 알림 포함)
+  function syncTimerLoop() {
+    clearInterval(timerIntervalId);
+    timerIntervalId = null;
+    if (state.activeSession.status === "running") {
+      timerIntervalId = setInterval(() => {
+        updateSessionTimerUI();
+      }, 250);
+    }
+  }
+
+  function upsertSessionRecord(record) {
+    const idx = state.sessions.findIndex((item) => item.id === record.id);
+    if (idx !== -1) {
+      state.sessions[idx] = record;
+    } else {
+      state.sessions.unshift(record);
+    }
+    state.sessions.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+  }
+
+  function checkSessionMilestones(elapsedMs) {
+    const s = state.activeSession;
+    if (s.status !== "running" || s.kicksCount >= 10) return;
+
+    if (elapsedMs >= ONE_HOUR_MS && !s.oneHourNotified) {
+      s.oneHourNotified = true;
+      saveActiveSession();
+      renderSessionNotices();
+      showToast("1시간 경과: 아기가 낮잠 중일 수 있어요. 1시간 더 편안히 지켜볼까요?");
+      if (state.prefs.browserNotifyEnabled && "Notification" in window && Notification.permission === "granted" && !getAndroidBridge()) {
+        dispatchBrowserNotification("집중 측정 1시간 경과 안내", {
+          body: "아기가 낮잠 중일 수 있어요. 1시간 더 편안히 누워 지켜볼까요?",
+          tag: "fetal-session-1h",
+        }).catch(() => {});
+      }
+    }
+
+    if (elapsedMs >= TWO_HOURS_MS && !s.twoHourNotified) {
+      s.twoHourNotified = true;
+      saveActiveSession();
+      const completedAt = new Date().toISOString();
+      const durationSec = Math.max(1, Math.round(elapsedMs / 1000));
+      upsertSessionRecord({
+        id: s.sessionId || generateId(),
+        startedAt: s.startedAt || completedAt,
+        completedAt,
+        durationSec,
+        targetCount: 10,
+        recordedCount: s.kicksCount,
+        kicksCount: s.kicksCount,
+        status: "incomplete_alert",
+      });
+      saveMainData();
+      renderSessionUI();
+      openTwoHourAlertModal();
+      if (state.prefs.browserNotifyEnabled && "Notification" in window && Notification.permission === "granted" && !getAndroidBridge()) {
+        dispatchBrowserNotification("집중 측정 2시간 경과 안내", {
+          body: "2시간 동안 태동이 10회 미만으로 기록되었어요. 산부인과에 문의해 확인해 보세요.",
+          tag: "fetal-session-2h",
+        }).catch(() => {});
+      }
+    }
+  }
+
+  function updateSessionTimerUI() {
+    const elapsedMs = getActiveSessionElapsedMs();
+    if (els.sessionTimerDisplay) {
+      els.sessionTimerDisplay.textContent = formatTimerMMSS(elapsedMs);
+    }
+    checkSessionMilestones(elapsedMs);
+  }
+
+  function startNewSession({ autoSwitch = false } = {}) {
+    state.activeSession = {
+      sessionId: generateId(),
+      status: "running",
+      kicksCount: 0,
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      elapsedMsBeforePause: 0,
+      lastStartedAtMs: Date.now(),
+      linkedKickIds: [],
+      oneHourNotified: false,
+      twoHourNotified: false,
+    };
+    saveActiveSession();
+    syncTimerLoop();
+    if (autoSwitch) {
+      switchSessionSubmode("kick");
+      switchTab("tab-session");
+    }
+    renderSessionUI();
+    renderHeaderPill();
+    showToast("10회 집중 측정을 시작했어요. 왼쪽으로 편안히 누워주세요.");
+  }
+
+  function handleSessionStartOrPause() {
+    const s = state.activeSession;
+    if (s.status === "idle" || s.status === "completed") {
+      startNewSession();
+      return;
+    }
+
+    if (s.status === "running") {
+      s.elapsedMsBeforePause = getActiveSessionElapsedMs();
+      s.lastStartedAtMs = null;
+      s.status = "paused";
+      saveActiveSession();
+      syncTimerLoop();
+      renderSessionUI();
+      renderHeaderPill();
+      return;
+    }
+
+    if (s.status === "paused") {
+      s.lastStartedAtMs = Date.now();
+      s.status = "running";
+      saveActiveSession();
+      syncTimerLoop();
+      renderSessionUI();
+      renderHeaderPill();
+    }
+  }
+
+  function handleSessionTapKick() {
+    const s = state.activeSession;
+    if (s.status !== "running") return;
+    if (s.kicksCount >= 10) return;
+
+    const coalesced = tryCoalesceBurstKick(Date.now());
+    if (coalesced) {
+      showToast(`짧은 연속 움직임(${coalesced.burstCount}회)은 1회로 묶어 계산해요.`);
+      renderAll();
+      return;
+    }
+
+    s.kicksCount += 1;
+    if (!s.sessionId) s.sessionId = generateId();
+
+    if (state.prefs.syncSessionToDaily) {
+      const linked = addKickRecord({
+        type: "kick",
+        feeling: "톡톡",
+        intensity: "보통",
+        memo: `10회 집중 측정 (${s.kicksCount}/10)`,
+        sessionId: s.sessionId,
+        source: "session",
+      });
+      s.linkedKickIds.push(linked.id);
+    }
+
+    if (s.kicksCount >= 10) {
+      const totalMs = getActiveSessionElapsedMs();
+      const completedAt = new Date().toISOString();
+      const durationSec = Math.max(1, Math.round(totalMs / 1000));
+
+      s.elapsedMsBeforePause = totalMs;
+      s.lastStartedAtMs = null;
+      s.status = "completed";
+      s.completedAt = completedAt;
+
+      upsertSessionRecord({
+        id: s.sessionId || generateId(),
+        startedAt: s.startedAt || completedAt,
+        completedAt,
+        durationSec,
+        targetCount: 10,
+        recordedCount: 10,
+        kicksCount: 10,
+        status: "completed",
+      });
+      saveMainData();
+      const baby = getBabyDisplayName();
+      const minText = formatDurationKorean(durationSec);
+      showToast(`${minText} 만에 10회 달성! ${baby}${getBabySubjectParticle(baby)} 오늘도 활발하네요.`);
+    }
+
+    saveActiveSession();
+    syncTimerLoop();
+    renderAll();
+  }
+
+  function handleSessionUndoKick() {
+    const s = state.activeSession;
+    if ((s.status !== "running" && s.status !== "paused") || s.kicksCount <= 0) return;
+
+    s.kicksCount -= 1;
+    if (s.linkedKickIds.length > 0) {
+      const lastLinkedId = s.linkedKickIds.pop();
+      const idx = state.kicks.findIndex((k) => k.id === lastLinkedId);
+      if (idx !== -1) {
+        state.kicks.splice(idx, 1);
+        saveMainData({ syncMode: "replace" });
+      }
+    }
+    saveActiveSession();
+    showToast("측정 중 직전 1회를 취소했어요.");
+    renderAll();
+  }
+
+  function handleSessionReset() {
+    state.activeSession = {
+      sessionId: null,
+      status: "idle",
+      kicksCount: 0,
+      startedAt: null,
+      completedAt: null,
+      elapsedMsBeforePause: 0,
+      lastStartedAtMs: null,
+      linkedKickIds: [],
+      oneHourNotified: false,
+      twoHourNotified: false,
+    };
+    saveActiveSession();
+    syncTimerLoop();
+    renderSessionUI();
+    renderHeaderPill();
+    showToast("10회 측정을 초기화했어요.");
+  }
+
+  function deleteSessionHistoryById(id) {
+    const idx = state.sessions.findIndex((item) => item.id === id);
+    if (idx === -1) return;
+    state.sessions.splice(idx, 1);
+    saveMainData({ syncMode: "replace" });
+    showToast("측정 기록을 삭제했어요.");
+    renderAll();
+  }
+
+  // 배뭉침·진통 타이머 로직
+  function syncContractionTimerLoop() {
+    clearInterval(contractionIntervalId);
+    contractionIntervalId = null;
+    if (state.activeContraction.isRunning) {
+      contractionIntervalId = setInterval(updateContractionStopwatchUI, 250);
+    }
+  }
+
+  function updateContractionStopwatchUI() {
+    if (!els.contractionTimerDisplay) return;
+    if (state.activeContraction.isRunning && state.activeContraction.startedAtMs) {
+      const elapsedMs = Math.max(0, Date.now() - state.activeContraction.startedAtMs);
+      els.contractionTimerDisplay.textContent = formatTimerMMSS(elapsedMs);
+    } else {
+      els.contractionTimerDisplay.textContent = "00:00";
+    }
+  }
+
+  function handleToggleContraction() {
+    const c = state.activeContraction;
+    if (!c.isRunning) {
+      c.isRunning = true;
+      c.startedAtMs = Date.now();
+      saveActiveContraction();
+      syncContractionTimerLoop();
+      renderContractionUI();
+      showToast("배뭉침(진통) 측정을 시작했어요.");
+      return;
+    }
+
+    const endMs = Date.now();
+    const startMs = c.startedAtMs || endMs;
+    const durationSec = Math.max(1, Math.round((endMs - startMs) / 1000));
+    const prev = state.contractions[0];
+    let intervalSec = null;
+    if (prev && prev.startTime) {
+      const prevStartMs = new Date(prev.startTime).getTime();
+      const diffSec = Math.round((startMs - prevStartMs) / 1000);
+      if (diffSec > 0 && diffSec <= 6 * 3600) {
+        intervalSec = diffSec;
+      }
+    }
+
+    const startDate = new Date(startMs);
+    state.contractions.unshift({
+      id: generateId(),
+      startTime: startDate.toISOString(),
+      endTime: new Date(endMs).toISOString(),
+      dateKey: getLocalDateKey(startDate),
+      durationSec,
+      intervalSec,
+    });
+
+    c.isRunning = false;
+    c.startedAtMs = null;
+    saveActiveContraction();
+    saveMainData();
+    syncContractionTimerLoop();
+    renderContractionUI();
+    showToast(`배뭉침 ${formatDurationKorean(durationSec)} 기록되었어요.`);
+  }
+
+  function handleClearContractions() {
+    openModal({
+      title: "배뭉침·진통 기록 비우기",
+      message: "기록된 배뭉침·진통 내역을 모두 삭제할까요?",
+      confirmLabel: "비우기",
+      confirmClass: "btn-primary-rose",
+      onConfirm: () => {
+        state.contractions = [];
+        saveMainData({ syncMode: "replace" });
+        renderContractionUI();
+        showToast("배뭉침·진통 기록을 비웠어요.");
+      },
+    });
+  }
+
+  function switchSessionSubmode(mode) {
+    state.sessionSubmode = mode === "contraction" ? "contraction" : "kick";
+    if (els.submodeKickBtn) {
+      els.submodeKickBtn.classList.toggle("active", state.sessionSubmode === "kick");
+      els.submodeKickBtn.setAttribute("aria-selected", String(state.sessionSubmode === "kick"));
+    }
+    if (els.submodeContractionBtn) {
+      els.submodeContractionBtn.classList.toggle("active", state.sessionSubmode === "contraction");
+      els.submodeContractionBtn.setAttribute("aria-selected", String(state.sessionSubmode === "contraction"));
+    }
+    if (els.kickSessionPanel) {
+      els.kickSessionPanel.classList.toggle("hidden", state.sessionSubmode !== "kick");
+    }
+    if (els.contractionTimerPanel) {
+      els.contractionTimerPanel.classList.toggle("hidden", state.sessionSubmode !== "contraction");
+    }
+  }
+
+  // 렌더링
+  function computeGoldenTimeInsight(days = 7) {
+    const cutoff = Date.now() - days * DAY_MS;
+    const recentValid = state.kicks.filter((k) => isValidMovement(k) && new Date(k.timestamp).getTime() >= cutoff);
+    if (recentValid.length < 3) return null;
+
+    const hourCounts = new Array(24).fill(0);
+    recentValid.forEach((k) => {
+      const h = new Date(k.timestamp).getHours();
+      if (h >= 0 && h < 24) hourCounts[h] += 1;
+    });
+
+    let bestStart = 0;
+    let bestSum = -1;
+    for (let h = 0; h < 24; h++) {
+      const sum = hourCounts[h] + hourCounts[(h + 1) % 24] + hourCounts[(h + 2) % 24];
+      if (sum > bestSum) {
+        bestSum = sum;
+        bestStart = h;
+      }
+    }
+    const endHour = (bestStart + 2) % 24;
+    const fmtHour = (hr) => {
+      if (hr === 0) return "자정 12시";
+      if (hr < 12) return `오전 ${hr}시`;
+      if (hr === 12) return "낮 12시";
+      return `저녁 ${hr - 12}시`;
+    };
+    return `${fmtHour(bestStart)}~${endHour === 0 ? 12 : endHour > 12 ? endHour - 12 : endHour}시`;
+  }
+
+  function renderHeaderUI(status) {
+    const baby = getBabyDisplayName();
+    if (els.headerAppTitle) {
+      els.headerAppTitle.textContent = state.userProfile.babyNickname ? `${baby} 태동 기록` : "아기 태동 기록";
+    }
+    if (els.headerStageBtn) {
+      els.headerStageBtn.textContent = status.stage.shortLabel;
+      els.headerStageBtn.classList.toggle("is-unset", status.stage.key === "unset");
+    }
+    renderHeaderElapsed(status);
+    renderHeaderPill();
+  }
+
+  function renderHeaderPill() {
+    const s = state.activeSession;
+    if ((s.status === "running" || s.status === "paused") && state.activeTab !== "tab-session") {
+      const label = s.status === "paused" ? "일시정지" : "측정 중";
+      els.pillSessionText.textContent = `${label} ${s.kicksCount}/10`;
+      els.activeSessionPill.classList.remove("hidden");
+    } else {
+      els.activeSessionPill.classList.add("hidden");
+    }
+  }
+
+  function renderStageGuidanceBanner(status) {
+    if (!els.stageGuidanceBanner) return;
+    const baby = getBabyDisplayName();
+    const subject = getBabySubjectParticle(baby);
+    const firstKick = getFirstValidMovement();
+
+    els.stageGuidanceBanner.className = "stage-banner";
+    els.stageModeBadge.textContent = status.stage.modeBadge;
+    els.stageBannerActionBtn.classList.add("hidden");
+
+    if (firstKick) {
+      const d = new Date(firstKick.timestamp);
+      els.firstKickBadge.textContent = `✨ 첫 태동 ${d.getMonth() + 1}/${d.getDate()}`;
+      els.firstKickBadge.classList.remove("hidden");
+    } else {
+      els.firstKickBadge.classList.add("hidden");
+    }
+
+    if (els.contractionLateTag) {
+      els.contractionLateTag.classList.toggle("hidden", status.stage.key !== "late");
+    }
+
+    if (status.stage.key === "unset") {
+      els.stageBannerTitle.textContent = "임신 주수를 설정해 맞춤 가이드를 받아보세요";
+      els.stageBannerDesc.textContent = "출산예정일(EDD)을 입력하면 주수별 태동 특징(16~23주/24~27주/28~35주/36주+)에 맞춰 모드와 알림 강도가 자동 조절돼요.";
+      els.stageBannerActionBtn.textContent = "주수 설정";
+      els.stageBannerActionBtn.classList.remove("hidden");
+      els.stageBannerActionBtn.onclick = () => openOnboardingModal();
+      return;
+    }
+
+    if (status.stage.key === "early") {
+      els.stageGuidanceBanner.classList.add("stage-early");
+      els.stageBannerTitle.textContent = "자유 기록 & 다이어리 모드 (불안 알림 비활성화)";
+      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요. 첫 태동 기념일과 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
+      return;
+    }
+
+    if (status.stage.key === "pattern") {
+      const golden = computeGoldenTimeInsight(14);
+      els.stageBannerTitle.textContent = "패턴 탐색 모드 · 아기 활동 시간 알아가기";
+      els.stageBannerDesc.textContent = golden
+        ? `${baby}${subject} 주로 ${golden} 무렵에 활발한 편이에요. 강제 2시간 알람 대신 부드러운 체크인만 제공해 드려요.`
+        : "아기의 수면 주기(20~40분)가 자리 잡기 시작하는 시기예요. 편안할 때 기록하며 활발한 시간대를 찾아보세요.";
+      return;
+    }
+
+    if (status.stage.key === "standard") {
+      els.stageBannerTitle.textContent = "표준 관리기 · 매일 규칙적인 태동 확인";
+      els.stageBannerDesc.textContent = "의학적으로 매일 규칙적인 10회 집중 측정(2시간 이내)이 권장되는 시기예요. 활동 시간대 공백 리마인드가 함께 켜져 있어요.";
+      return;
+    }
+
+    // 36주 ~ 출산 (late)
+    els.stageGuidanceBanner.classList.add("stage-late");
+    els.stageBannerTitle.textContent = "막달 움직임 안내 · 묵직하게 미는 움직임";
+    els.stageBannerDesc.textContent = "막달에는 차는 느낌보다 묵직하게 미는 움직임(꿈틀거림·밀어내기)이 많아져요. 횟수 기준은 28주 이후와 동일합니다.";
+    els.stageBannerActionBtn.textContent = "배뭉침 타이머 ↗";
+    els.stageBannerActionBtn.classList.remove("hidden");
+    els.stageBannerActionBtn.onclick = () => {
+      switchSessionSubmode("contraction");
+      switchTab("tab-session");
+    };
+  }
+
+  function renderRecordTab(status = getInactivityStatus()) {
+    renderStageGuidanceBanner(status);
+
+    const todayAll = getTodayAllRecords();
+    const todayValid = getTodayValidKicks();
+    els.todayCountValue.textContent = String(todayValid.length);
+    els.timelineCountBadge.textContent = `${todayAll.length}건`;
+
+    if (els.todayHiccupSub) {
+      if (status.todayHiccupCount > 0) {
+        els.todayHiccupSub.textContent = `딸꾹질 ${status.todayHiccupCount}회 (태동 횟수 제외)`;
+        els.todayHiccupSub.classList.remove("hidden");
+      } else {
+        els.todayHiccupSub.classList.add("hidden");
+      }
+    }
+
+    if (els.kickBtnHint) {
+      const debounceSec = Number(state.prefs.burstDebounceSec) || 0;
+      els.kickBtnHint.textContent = debounceSec > 0
+        ? `${debounceSec}초 내 연속 움직임은 1회로 묶어요`
+        : "누르면 현재 시각이 바로 저장돼요";
+    }
+
+    if (todayValid.length > 0) {
+      const latest = todayValid[0];
+      els.lastMovementTime.textContent = formatKoreanTime(latest.timestamp);
+      els.lastMovementRelative.textContent = status.inSleepWindow
+        ? `${status.elapsedText} · 취침 방해금지`
+        : status.elapsedText;
+      els.lastMovementRelative.classList.toggle("is-overdue", status.isOverdue);
+    } else {
+      els.lastMovementTime.textContent = "-";
+      els.lastMovementRelative.textContent = status.inSleepWindow
+        ? "취침 방해금지 중"
+        : status.isOverdue
+          ? `앱 실행 후 ${status.elapsedText}`
+          : "아직 기록이 없어요";
+      els.lastMovementRelative.classList.toggle("is-overdue", status.isOverdue);
+    }
+
+    els.todayTimelineList.innerHTML = "";
+    if (todayAll.length === 0) {
+      els.timelineEmptyState.classList.remove("hidden");
+      return;
+    }
+
+    els.timelineEmptyState.classList.add("hidden");
+    const fragment = document.createDocumentFragment();
+
+    todayAll.forEach((kick) => {
+      const isHiccup = kick.type === "hiccup";
+      const li = document.createElement("li");
+      li.className = isHiccup ? "timeline-item is-hiccup" : "timeline-item";
+
+      const left = document.createElement("div");
+      left.className = "timeline-left";
+
+      const dot = document.createElement("span");
+      dot.className = isHiccup ? "timeline-dot is-hiccup" : "timeline-dot";
+
+      const info = document.createElement("div");
+      info.className = "timeline-info";
+
+      const top = document.createElement("div");
+      top.className = "timeline-top";
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "timeline-time";
+      timeEl.textContent = formatKoreanTime(kick.timestamp);
+      top.appendChild(timeEl);
+
+      if (isHiccup) {
+        const hiccupPill = document.createElement("span");
+        hiccupPill.className = "tag-pill hiccup-tag";
+        hiccupPill.textContent = "🫧 딸꾹질 · 횟수 제외";
+        top.appendChild(hiccupPill);
+      } else {
+        const feelingPill = document.createElement("span");
+        feelingPill.className = "tag-pill";
+        feelingPill.textContent = kick.feeling === "쿵" ? "쿵!" : kick.type === "roll" ? "꾸물·밀기" : kick.feeling;
+        top.appendChild(feelingPill);
+
+        const intensityPill = document.createElement("span");
+        intensityPill.className = "tag-pill intensity";
+        intensityPill.textContent = kick.intensity;
+        top.appendChild(intensityPill);
+
+        if (kick.burstCount && kick.burstCount > 1) {
+          const burstPill = document.createElement("span");
+          burstPill.className = "tag-pill burst-tag";
+          burstPill.textContent = `연속 ${kick.burstCount}회 → 1회 인정`;
+          top.appendChild(burstPill);
+        }
+      }
+
+      if (kick.source === "session") {
+        const srcPill = document.createElement("span");
+        srcPill.className = "tag-pill session-tag";
+        srcPill.textContent = "10회 측정";
+        top.appendChild(srcPill);
+      } else if (kick.source === "widget") {
+        const srcPill = document.createElement("span");
+        srcPill.className = "tag-pill widget-tag";
+        srcPill.textContent = "위젯";
+        top.appendChild(srcPill);
+      }
+
+      if (Array.isArray(kick.tags) && kick.tags.length > 0) {
+        kick.tags.forEach((tag) => {
+          const tagPill = document.createElement("span");
+          tagPill.className = "tag-pill symptom-tag";
+          tagPill.textContent = tag;
+          top.appendChild(tagPill);
+        });
+      }
+
+      info.appendChild(top);
+
+      if (kick.memo) {
+        const memoEl = document.createElement("p");
+        memoEl.className = "timeline-memo";
+        memoEl.textContent = kick.memo;
+        info.appendChild(memoEl);
+      }
+
+      left.appendChild(dot);
+      left.appendChild(info);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "icon-delete-btn";
+      delBtn.textContent = "삭제";
+      delBtn.setAttribute("aria-label", `${formatKoreanTime(kick.timestamp)} 기록 삭제`);
+      delBtn.addEventListener("click", () => deleteKickById(kick.id));
+
+      li.appendChild(left);
+      li.appendChild(delBtn);
+      fragment.appendChild(li);
+    });
+
+    els.todayTimelineList.appendChild(fragment);
+  }
+
+  function renderSessionNotices() {
+    const s = state.activeSession;
+    const isRunningOrPaused = s.status === "running" || s.status === "paused";
+
+    if (els.sessionOneHourNotice) {
+      const show1h = isRunningOrPaused && s.oneHourNotified && !s.twoHourNotified && s.kicksCount < 10;
+      els.sessionOneHourNotice.classList.toggle("hidden", !show1h);
+    }
+
+    if (els.sessionTwoHourAlert) {
+      const show2h = isRunningOrPaused && s.twoHourNotified && s.kicksCount < 10;
+      els.sessionTwoHourAlert.classList.toggle("hidden", !show2h);
+      const telHref = sanitizeTelHref(state.userProfile.hospitalPhone);
+      if (els.sessionCallHospitalBtn && els.sessionSetPhoneBtn) {
+        if (telHref) {
+          els.sessionCallHospitalBtn.href = telHref;
+          els.sessionCallHospitalBtn.classList.remove("hidden");
+          els.sessionSetPhoneBtn.classList.add("hidden");
+        } else {
+          els.sessionCallHospitalBtn.classList.add("hidden");
+          els.sessionSetPhoneBtn.classList.remove("hidden");
+        }
+      }
+    }
+  }
+
+  function renderSessionUI() {
+    const s = state.activeSession;
+    els.sessionKickCount.textContent = String(s.kicksCount);
+
+    const ratio = Math.min(1, Math.max(0, s.kicksCount / 10));
+    els.sessionProgressCircle.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+    els.sessionProgressCircle.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+
+    updateSessionTimerUI();
+    renderSessionNotices();
+
+    const statusLabelMap = {
+      idle: "대기 중",
+      running: "측정 중",
+      paused: "일시정지",
+      completed: "측정 완료",
+    };
+    els.sessionStatusBadge.textContent = statusLabelMap[s.status] || "대기 중";
+
+    if (s.status === "running") {
+      els.sessionTapKickBtn.classList.remove("hidden");
+      els.sessionStartPauseBtn.textContent = "일시정지";
+      els.sessionUndoKickBtn.disabled = s.kicksCount === 0;
+      els.sessionResetBtn.disabled = false;
+      els.sessionCompleteBanner.classList.add("hidden");
+    } else if (s.status === "paused") {
+      els.sessionTapKickBtn.classList.add("hidden");
+      els.sessionStartPauseBtn.textContent = "이어하기";
+      els.sessionUndoKickBtn.disabled = s.kicksCount === 0;
+      els.sessionResetBtn.disabled = false;
+      els.sessionCompleteBanner.classList.add("hidden");
+    } else if (s.status === "completed") {
+      els.sessionTapKickBtn.classList.add("hidden");
+      els.sessionStartPauseBtn.textContent = "새로 측정하기";
+      els.sessionUndoKickBtn.disabled = true;
+      els.sessionResetBtn.disabled = false;
+      const durSec = Math.max(1, Math.round(s.elapsedMsBeforePause / 1000));
+      const baby = getBabyDisplayName();
+      if (els.sessionCompleteTitle) {
+        els.sessionCompleteTitle.textContent = `🎉 ${formatDurationKorean(durSec)} 만에 10회 달성!`;
+      }
+      els.sessionCompleteSummary.textContent = `${baby}${getBabySubjectParticle(baby)} 오늘도 활발하네요 · 총 소요 시간 ${formatDurationKorean(durSec)}`;
+      els.sessionCompleteBanner.classList.remove("hidden");
+    } else {
+      els.sessionTapKickBtn.classList.add("hidden");
+      els.sessionStartPauseBtn.textContent = "측정 시작";
+      els.sessionUndoKickBtn.disabled = true;
+      els.sessionResetBtn.disabled = true;
+      els.sessionCompleteBanner.classList.add("hidden");
+    }
+
+    els.syncSessionToDaily.checked = state.prefs.syncSessionToDaily;
+
+    // 완료 기록 목록
+    els.sessionHistoryCount.textContent = `${state.sessions.length}건`;
+    els.sessionHistoryList.innerHTML = "";
+    if (state.sessions.length === 0) {
+      els.sessionHistoryEmpty.classList.remove("hidden");
+      return;
+    }
+    els.sessionHistoryEmpty.classList.add("hidden");
+
+    const fragment = document.createDocumentFragment();
+    state.sessions.forEach((item) => {
+      const li = document.createElement("li");
+      li.className = "session-history-item";
+
+      const main = document.createElement("div");
+      main.className = "session-history-main";
+
+      const durEl = document.createElement("strong");
+      durEl.className = "session-history-duration";
+      durEl.textContent = item.status === "incomplete_alert"
+        ? `2시간 미달 (${item.recordedCount || item.kicksCount}/10회) · ${formatDurationKorean(item.durationSec)}`
+        : `10회 · ${formatDurationKorean(item.durationSec)}`;
+
+      const metaEl = document.createElement("span");
+      metaEl.className = "session-history-meta";
+      metaEl.textContent = `${formatKoreanDateTimeShort(item.startedAt)} 시작`;
+
+      main.appendChild(durEl);
+      main.appendChild(metaEl);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "icon-delete-btn";
+      delBtn.textContent = "삭제";
+      delBtn.addEventListener("click", () => deleteSessionHistoryById(item.id));
+
+      li.appendChild(main);
+      li.appendChild(delBtn);
+      fragment.appendChild(li);
+    });
+    els.sessionHistoryList.appendChild(fragment);
+  }
+
+  function renderContractionUI() {
+    if (!els.contractionToggleBtn) return;
+    const isRunning = state.activeContraction.isRunning;
+    els.contractionStatusBadge.textContent = isRunning ? "진행 중" : "대기 중";
+    els.contractionTimerLabel.textContent = isRunning
+      ? "수축이 가라앉으면 아래 버튼을 눌러 종료하세요"
+      : "배뭉침이 시작될 때 버튼을 누르세요";
+    els.contractionToggleBtn.textContent = isRunning ? "배뭉침 끝 (기록)" : "배뭉침 시작";
+    updateContractionStopwatchUI();
+
+    const todayKey = getLocalDateKey();
+    const todayList = state.contractions.filter((c) => c.dateKey === todayKey);
+
+    if (todayList.length > 0 && todayList[0].intervalSec) {
+      els.contractionLastInterval.textContent = formatDurationKorean(todayList[0].intervalSec);
+    } else {
+      els.contractionLastInterval.textContent = "-";
+    }
+
+    const oneHourAgo = Date.now() - ONE_HOUR_MS;
+    const recentIntervals = state.contractions
+      .filter((c) => c.intervalSec && new Date(c.startTime).getTime() >= oneHourAgo)
+      .map((c) => c.intervalSec);
+    if (recentIntervals.length > 0) {
+      const avgSec = Math.round(recentIntervals.reduce((a, b) => a + b, 0) / recentIntervals.length);
+      els.contractionAvgInterval.textContent = formatDurationKorean(avgSec);
+    } else {
+      els.contractionAvgInterval.textContent = "-";
+    }
+
+    els.clearContractionsBtn.classList.toggle("hidden", state.contractions.length === 0);
+    els.contractionHistoryList.innerHTML = "";
+    if (state.contractions.length === 0) {
+      els.contractionHistoryEmpty.classList.remove("hidden");
+      return;
+    }
+    els.contractionHistoryEmpty.classList.add("hidden");
+
+    const frag = document.createDocumentFragment();
+    state.contractions.slice(0, 30).forEach((c) => {
+      const li = document.createElement("li");
+      li.className = "session-history-item";
+      const main = document.createElement("div");
+      main.className = "session-history-main";
+
+      const title = document.createElement("strong");
+      title.className = "session-history-duration";
+      title.textContent = `지속 ${formatDurationKorean(c.durationSec)}`;
+
+      const meta = document.createElement("span");
+      meta.className = "session-history-meta";
+      const intText = c.intervalSec ? ` · 이전 간격 ${formatDurationKorean(c.intervalSec)}` : " · 첫 기록";
+      meta.textContent = `${formatKoreanDateTimeShort(c.startTime)}${intText}`;
+
+      main.appendChild(title);
+      main.appendChild(meta);
+      li.appendChild(main);
+      frag.appendChild(li);
+    });
+    els.contractionHistoryList.appendChild(frag);
+  }
+
+  // 진료실 브리핑 리포트 렌더링
+  function getBriefingSummaryData(days = state.briefingDays) {
+    const now = new Date();
+    const stage = getGestationalStageInfo(now);
+    const baby = getBabyDisplayName();
+    const cutoffMs = now.getTime() - days * DAY_MS;
+
+    const recentValidKicks = state.kicks.filter((k) => isValidMovement(k) && new Date(k.timestamp).getTime() >= cutoffMs);
+    const recentHiccups = state.kicks.filter((k) => k.type === "hiccup" && new Date(k.timestamp).getTime() >= cutoffMs);
+    const recentCompletedSessions = state.sessions.filter(
+      (s) => s.status !== "incomplete_alert" && new Date(s.completedAt).getTime() >= cutoffMs
+    );
+
+    const avgDaily = (recentValidKicks.length / days).toFixed(1);
+    let avgSessionText = "기록 없음";
+    if (recentCompletedSessions.length > 0) {
+      const avgSec = recentCompletedSessions.reduce((acc, s) => acc + s.durationSec, 0) / recentCompletedSessions.length;
+      avgSessionText = formatDurationKorean(avgSec);
+    }
+
+    const golden = computeGoldenTimeInsight(days) || "데이터 부족";
+    const noteItems = state.kicks
+      .filter((k) => new Date(k.timestamp).getTime() >= cutoffMs && ((k.tags && k.tags.length > 0) || k.memo))
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    return {
+      days,
+      stage,
+      baby,
+      recentValidKicks,
+      recentHiccups,
+      recentCompletedSessions,
+      avgDaily,
+      avgSessionText,
+      golden,
+      noteItems,
+    };
+  }
+
+  function renderBriefingReport() {
+    if (!els.briefingHeatmapContainer) return;
+    const days = state.briefingDays === 14 ? 14 : 7;
+    if (els.briefingPeriod7Btn) els.briefingPeriod7Btn.classList.toggle("active", days === 7);
+    if (els.briefingPeriod14Btn) els.briefingPeriod14Btn.classList.toggle("active", days === 14);
+
+    const info = getBriefingSummaryData(days);
+    els.briefingWeekValue.textContent = info.stage.ga
+      ? `${info.baby} · ${info.stage.ga.weeks}주 ${info.stage.ga.days}일`
+      : `${info.baby} · 주수 미설정`;
+    els.briefingAvgSessionValue.textContent = info.avgSessionText;
+    els.briefingAvgDailyValue.textContent = info.recentHiccups.length > 0
+      ? `${info.avgDaily}회 (딸꾹질 ${info.recentHiccups.length}건)`
+      : `${info.avgDaily}회`;
+    els.briefingGoldenHourValue.textContent = info.golden;
+
+    // 3시간 블록 x N일 히트맵 렌더링
+    const now = new Date();
+    const rows = [];
+    let maxCell = 0;
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = getLocalDateKey(d);
+      const buckets = new Array(8).fill(0);
+      state.kicks.forEach((k) => {
+        if (k.dateKey === key && isValidMovement(k)) {
+          const h = new Date(k.timestamp).getHours();
+          const b = Math.min(7, Math.floor(h / 3));
+          buckets[b] += 1;
+          if (buckets[b] > maxCell) maxCell = buckets[b];
+        }
+      });
+      rows.push({
+        label: i === 0 ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}`,
+        buckets,
+      });
+    }
+
+    const colHeads = ["0시", "3시", "6시", "9시", "12시", "15시", "18시", "21시"];
+    let html = `<div class="heatmap-grid"><span></span>`;
+    colHeads.forEach((c) => {
+      html += `<span class="heatmap-col-head">${c}</span>`;
+    });
+    rows.forEach((r) => {
+      html += `<span class="heatmap-row-label">${r.label}</span>`;
+      r.buckets.forEach((val, idx) => {
+        let lv = "";
+        if (val > 0) {
+          const ratio = maxCell > 0 ? val / maxCell : 0;
+          lv = ratio >= 0.75 ? "lv-4" : ratio >= 0.5 ? "lv-3" : ratio >= 0.25 ? "lv-2" : "lv-1";
+        }
+        html += `<span class="heatmap-cell ${lv}" title="${r.label} ${idx * 3}~${idx * 3 + 3}시: ${val}회">${val > 0 ? val : ""}</span>`;
+      });
+    });
+    html += `</div>`;
+    els.briefingHeatmapContainer.innerHTML = html;
+
+    // 특이사항 메모 & 태그 리스트
+    els.briefingNotesCount.textContent = `${info.noteItems.length}건`;
+    els.briefingNotesList.innerHTML = "";
+    if (info.noteItems.length === 0) {
+      els.briefingNotesEmpty.classList.remove("hidden");
+    } else {
+      els.briefingNotesEmpty.classList.add("hidden");
+      const frag = document.createDocumentFragment();
+      info.noteItems.slice(0, 10).forEach((item) => {
+        const li = document.createElement("li");
+        li.className = "briefing-note-item";
+        const meta = document.createElement("span");
+        meta.className = "briefing-note-meta";
+        const tagsPart = item.tags && item.tags.length > 0 ? ` · ${item.tags.join(" ")}` : "";
+        meta.textContent = `${formatKoreanDateTimeShort(item.timestamp)}${tagsPart}`;
+        li.appendChild(meta);
+        if (item.memo) {
+          const body = document.createElement("span");
+          body.textContent = item.memo;
+          li.appendChild(body);
+        }
+        frag.appendChild(li);
+      });
+      els.briefingNotesList.appendChild(frag);
+    }
+  }
+
+  async function copyClinicBriefingText() {
+    const info = getBriefingSummaryData(state.briefingDays);
+    const weekStr = info.stage.ga ? `${info.stage.ga.weeks}주 ${info.stage.ga.days}일` : "미설정";
+    const lines = [
+      `[태동 진료실 브리핑 - 최근 ${info.days}일]`,
+      `- 태명 / 임신 주수: ${info.baby} / ${weekStr}`,
+      `- 일 평균 유효 태동: ${info.avgDaily}회 (총 ${info.recentValidKicks.length}회, 딸꾹질 ${info.recentHiccups.length}건 제외)`,
+      `- 10회 집중 측정 평균 소요 시간: ${info.avgSessionText} (완료 ${info.recentCompletedSessions.length}건)`,
+      `- 가장 활발한 시간대: ${info.golden}`,
+    ];
+    if (info.noteItems.length > 0) {
+      lines.push("- 특이사항 메모:");
+      info.noteItems.slice(0, 5).forEach((n) => {
+        const t = n.tags && n.tags.length > 0 ? n.tags.join(" ") + " " : "";
+        lines.push(`  · ${formatKoreanDateTimeShort(n.timestamp)}: ${t}${n.memo || ""}`);
+      });
+    }
+    const text = lines.join("\n");
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("진료실 브리핑 요약을 클립보드에 복사했어요.");
+    } catch (err) {
+      showToast("복사에 실패했어요.");
+    }
+  }
+
+  // 순수 SVG 차트 렌더링 (유효 태동만 집계)
+  function renderHourlyChart() {
+    const todayKicks = getTodayValidKicks();
+    const counts = new Array(24).fill(0);
+    todayKicks.forEach((k) => {
+      const h = new Date(k.timestamp).getHours();
+      if (h >= 0 && h < 24) counts[h] += 1;
+    });
+
+    const maxCount = Math.max(...counts);
+    if (todayKicks.length === 0) {
+      els.peakHourBadge.textContent = "-";
+      els.hourlyChartContainer.innerHTML = `<div class="chart-empty">오늘 유효 태동을 기록하면 시간대별 분포 그래프가 그려져요.</div>`;
+      return;
+    }
+
+    const peakHour = counts.indexOf(maxCount);
+    els.peakHourBadge.textContent = `최다 ${peakHour}시 (${maxCount}회)`;
+
+    const width = 400;
+    const height = 166;
+    const padL = 12;
+    const padR = 12;
+    const padT = 22;
+    const padB = 28;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const step = plotW / 24;
+    const barW = Math.max(6, step - 4);
+
+    let barsSvg = "";
+    for (let h = 0; h < 24; h++) {
+      const val = counts[h];
+      const barH = maxCount > 0 ? Math.max(val > 0 ? 6 : 2, (val / maxCount) * plotH) : 2;
+      const x = padL + h * step + (step - barW) / 2;
+      const y = padT + plotH - barH;
+      const isPeak = val > 0 && val === maxCount;
+      const fill = val === 0 ? "#F2E7E0" : isPeak ? "#D97367" : "#F1AEA6";
+
+      barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${fill}">
+        <title>${h}시: ${val}회</title>
+      </rect>`;
+
+      if (val > 0) {
+        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#82716C">${val}</text>`;
+      }
+
+      if (h === 0 || h === 6 || h === 12 || h === 18 || h === 23) {
+        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="#A89893">${h}시</text>`;
+      }
+    }
+
+    els.hourlyChartContainer.innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="시간대별 태동 막대 차트">
+        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#F2E4DC" stroke-width="1.2" />
+        ${barsSvg}
+      </svg>
+    `;
+  }
+
+  function renderWeeklyChart() {
+    const days = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = getLocalDateKey(d);
+      const count = state.kicks.filter((k) => k.dateKey === key && isValidMovement(k)).length;
+      const label = i === 0 ? "오늘" : `${d.getMonth() + 1}/${d.getDate()}`;
+      days.push({ key, label, count, isToday: i === 0 });
+    }
+
+    const total7 = days.reduce((acc, item) => acc + item.count, 0);
+    const avg = (total7 / 7).toFixed(1);
+    els.weeklyAvgBadge.textContent = `일 평균 ${avg}회`;
+
+    if (total7 === 0) {
+      els.weeklyChartContainer.innerHTML = `<div class="chart-empty">최근 7일 동안의 기록이 쌓이면 추이 차트가 나타나요.</div>`;
+      return;
+    }
+
+    const maxCount = Math.max(1, ...days.map((d) => d.count));
+    const width = 400;
+    const height = 172;
+    const padL = 16;
+    const padR = 16;
+    const padT = 24;
+    const padB = 30;
+    const plotW = width - padL - padR;
+    const plotH = height - padT - padB;
+    const step = plotW / 7;
+    const barW = 26;
+
+    let barsSvg = "";
+    days.forEach((day, idx) => {
+      const barH = day.count > 0 ? Math.max(8, (day.count / maxCount) * plotH) : 3;
+      const x = padL + idx * step + (step - barW) / 2;
+      const y = padT + plotH - barH;
+      const fill = day.count === 0 ? "#EDE4DF" : day.isToday ? "#6FA99B" : "#B5D8CF";
+      const labelColor = day.isToday ? "#3D312E" : "#82716C";
+      const labelWeight = day.isToday ? "700" : "500";
+
+      barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="6" fill="${fill}">
+        <title>${day.label}: ${day.count}회</title>
+      </rect>`;
+
+      barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${day.isToday ? "#579385" : "#82716C"}">${day.count}</text>`;
+      barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10.5" font-weight="${labelWeight}" fill="${labelColor}">${day.label}</text>`;
+    });
+
+    els.weeklyChartContainer.innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="최근 7일 일별 태동 추이 차트">
+        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#F2E4DC" stroke-width="1.2" />
+        ${barsSvg}
+      </svg>
+    `;
+  }
+
+  function renderHeaderElapsed(status) {
+    if (!els.headerElapsedLabel) return;
+    if (status.inSleepWindow) {
+      const sw = state.userProfile.sleepWindow;
+      els.headerElapsedLabel.textContent = status.hasTodayKick
+        ? `취침 방해금지 중 (${sw.start}~${sw.end}) · 마지막 ${status.elapsedText}`
+        : `취침 방해금지 중 (${sw.start}~${sw.end})`;
+      els.headerElapsedLabel.classList.remove("is-overdue");
+      return;
+    }
+    if (status.hasTodayKick) {
+      els.headerElapsedLabel.textContent = `마지막 태동 · ${status.elapsedText}`;
+    } else if (status.isOverdue || status.isGentleRemind) {
+      els.headerElapsedLabel.textContent = `오늘 미기록 · ${status.elapsedText}`;
+    } else {
+      els.headerElapsedLabel.textContent = "오늘 기록 대기 중";
+    }
+    els.headerElapsedLabel.classList.toggle("is-overdue", status.isOverdue);
+  }
+
+  function renderInactivityBanner(status) {
+    if (!els.inactivityAlertBanner) return;
+    if (isWidgetMode || status.alertsDisabledByStage || (!status.isOverdue && !status.isGentleRemind)) {
+      els.inactivityAlertBanner.classList.add("hidden");
+      return;
+    }
+
+    const baby = getBabyDisplayName();
+    const pos = baby + (baby.charCodeAt(baby.length - 1) >= 0xAC00 && (baby.charCodeAt(baby.length - 1) - 0xAC00) % 28 > 0 ? "이의" : "의");
+
+    if (status.isGentleRemind) {
+      els.inactivityAlertBanner.classList.add("is-gentle");
+      els.alertBannerIcon.textContent = "♡";
+      els.alertBannerTitle.textContent = "가벼운 태동 체크인";
+      els.alertBannerElapsedBadge.textContent = "패턴 탐색기";
+      els.alertBannerMessage.textContent = `오늘 ${pos} 태동을 느껴보셨나요? 24~27주에는 아기 자세에 따라 움직임이 둔하게 느껴질 수 있어요. 편안할 때 기록을 남겨보세요.`;
+      els.alertStartSessionBtn.textContent = "10회 집중 측정해보기";
+      els.inactivityAlertBanner.classList.remove("hidden");
+      return;
+    }
+
+    els.inactivityAlertBanner.classList.remove("is-gentle");
+    els.alertBannerIcon.textContent = "!";
+    els.alertBannerTitle.textContent = "1단계 일상 기록 공백 리마인드";
+    els.alertBannerElapsedBadge.textContent = status.activeElapsedText;
+    els.alertBannerMessage.textContent = status.hasTodayKick
+      ? `${pos} 최근 태동 기록이 활동 시간 기준 ${status.thresholdHours}시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?`
+      : `활동 시간 기준 ${status.thresholdHours}시간 동안 오늘 태동 기록이 없었어요. 물 한 잔 마시고 옆으로 누워 움직임을 살펴볼까요?`;
+    els.alertStartSessionBtn.textContent = "10회 집중 측정 시작하기";
+    els.inactivityAlertBanner.classList.remove("hidden");
+  }
+
+  function renderFloatingWidget(status) {
+    if (!els.floatingQuickWidget || !els.appShell) return;
+    const enabled = !isWidgetMode && state.prefs.floatingWidgetEnabled;
+    els.floatingQuickWidget.classList.toggle("hidden", !enabled);
+    els.appShell.classList.toggle("has-floating-widget", enabled);
+    if (!enabled) return;
+
+    els.floatingQuickWidget.classList.toggle("is-collapsed", state.prefs.floatingWidgetCollapsed);
+    els.floatingQuickWidget.classList.toggle("is-overdue", status.isOverdue);
+
+    els.fwTodayCount.textContent = `오늘 ${status.todayCount}회`;
+    els.fwAlertTag.classList.toggle("hidden", !status.isOverdue);
+
+    if (status.hasTodayKick) {
+      els.fwElapsedText.textContent = `마지막 태동 · ${status.elapsedText}`;
+      els.fwPillText.textContent = `${status.todayCount}회 · ${status.elapsedText}`;
+    } else if (status.isOverdue) {
+      els.fwElapsedText.textContent = `오늘 미기록 · ${status.elapsedText}`;
+      els.fwPillText.textContent = `${status.todayCount}회 · 확인`;
+    } else {
+      els.fwElapsedText.textContent = status.inSleepWindow ? "취침 방해금지 중" : "아직 오늘 기록이 없어요";
+      els.fwPillText.textContent = `${status.todayCount}회 · 대기 중`;
+    }
+  }
+
+  function renderWidgetCard(refs, status) {
+    if (!refs) return;
+    refs.todayCount.textContent = String(status.todayCount);
+    refs.elapsed.classList.toggle("is-overdue", status.isOverdue);
+
+    if (status.hasTodayKick) {
+      refs.elapsed.textContent = status.elapsedText;
+      refs.lastTime.textContent = `${formatKoreanTime(status.latestKick.timestamp)} 기록`;
+    } else if (status.isOverdue) {
+      refs.elapsed.textContent = status.elapsedText;
+      refs.lastTime.textContent = "오늘 미기록 상태";
+    } else {
+      refs.elapsed.textContent = status.inSleepWindow ? "취침 방해금지 중" : "아직 기록 없음";
+      refs.lastTime.textContent = "-";
+    }
+
+    if (status.isOverdue) {
+      refs.alertTitle.textContent = `${status.thresholdHours}시간 이상 태동 미기록 (${status.activeElapsedText})`;
+      refs.alertDesc.textContent = "물 한 잔 마시고 옆으로 누워 집중 측정을 진행해 보세요. 걱정될 땐 산부인과에 문의하세요.";
+      refs.alertBox.classList.remove("hidden");
+    } else {
+      refs.alertBox.classList.add("hidden");
+    }
+
+    if (state.widgetLastAddedKickId && state.kicks.some((k) => k.id === state.widgetLastAddedKickId)) {
+      const kick = state.kicks.find((k) => k.id === state.widgetLastAddedKickId);
+      refs.undoText.textContent = kick.burstCount > 1
+        ? `연속 ${kick.burstCount}회 (1회 인정)`
+        : `${formatKoreanTime(kick.timestamp)} 기록됨`;
+      refs.undoBar.classList.remove("hidden");
+    } else {
+      refs.undoBar.classList.add("hidden");
+    }
+  }
+
+  function supportsDocumentPip() {
+    return typeof window !== "undefined" &&
+      "documentPictureInPicture" in window &&
+      typeof window.documentPictureInPicture?.requestWindow === "function";
+  }
+
+  function updateNotificationSettingsUI() {
+    if (!els.prefBrowserNotifyEnabled || !els.notifyPermissionStatus) return;
+
+    const bridge = getAndroidBridge();
+    if (bridge) {
+      const permitted = typeof bridge.areNotificationsEnabled === "function"
+        ? Boolean(bridge.areNotificationsEnabled())
+        : false;
+      els.prefBrowserNotifyEnabled.disabled = false;
+      els.testNotificationBtn.disabled = false;
+      if (!permitted) {
+        els.prefBrowserNotifyEnabled.checked = false;
+        els.notifyPermissionStatus.textContent = "안드로이드 알림 권한: 꺼져 있음 (켜면 권한을 요청해요)";
+      } else {
+        els.prefBrowserNotifyEnabled.checked = state.prefs.browserNotifyEnabled;
+        els.notifyPermissionStatus.textContent = state.prefs.browserNotifyEnabled
+          ? "안드로이드 알림: 허용됨 · 백그라운드 알림 켜짐"
+          : "안드로이드 알림: 허용됨 · 백그라운드 알림 꺼짐";
+      }
+      return;
+    }
+
+    if (!("Notification" in window)) {
+      els.prefBrowserNotifyEnabled.checked = false;
+      els.prefBrowserNotifyEnabled.disabled = true;
+      els.testNotificationBtn.disabled = true;
+      els.notifyPermissionStatus.textContent = "알림 권한: 이 브라우저에서는 지원되지 않아요";
+      return;
+    }
+
+    const perm = Notification.permission;
+    els.prefBrowserNotifyEnabled.disabled = false;
+    els.testNotificationBtn.disabled = false;
+
+    if (perm === "granted") {
+      els.prefBrowserNotifyEnabled.checked = state.prefs.browserNotifyEnabled;
+      els.notifyPermissionStatus.textContent = state.prefs.browserNotifyEnabled
+        ? "알림 권한: 허용됨 · 알림 켜짐"
+        : "알림 권한: 허용됨 · 알림 꺼짐";
+    } else if (perm === "denied") {
+      els.prefBrowserNotifyEnabled.checked = false;
+      els.notifyPermissionStatus.textContent = "알림 권한: 브라우저에서 차단됨 (사이트 설정에서 허용 가능)";
+    } else {
+      els.prefBrowserNotifyEnabled.checked = false;
+      els.notifyPermissionStatus.textContent = "알림 권한: 아직 허용되지 않음 (켜면 권한을 요청해요)";
+    }
+  }
+
+  function renderProfileSettingsUI() {
+    if (!els.prefEddInput) return;
+    const p = state.userProfile;
+    els.prefEddInput.value = p.edd || "";
+    els.prefBabyNicknameInput.value = p.babyNickname || "";
+    els.prefHospitalPhoneInput.value = p.hospitalPhone || "";
+    els.prefSleepEnabled.checked = Boolean(p.sleepWindow.enabled);
+    els.prefSleepStart.value = p.sleepWindow.start || "23:00";
+    els.prefSleepEnd.value = p.sleepWindow.end || "07:30";
+    if (els.sleepTimeInputsWrap) {
+      els.sleepTimeInputsWrap.classList.toggle("hidden", !p.sleepWindow.enabled);
+    }
+
+    updateWeekPreview(p.edd, els.calculatedWeekPreview, els.profileWeekBadge);
+
+    const telHref = sanitizeTelHref(p.hospitalPhone);
+    if (els.profileCallHospitalLink) {
+      if (telHref) {
+        els.profileCallHospitalLink.href = telHref;
+        els.profileCallHospitalLink.classList.remove("hidden");
+      } else {
+        els.profileCallHospitalLink.classList.add("hidden");
+      }
+    }
+  }
+
+  function updateWeekPreview(eddStr, descEl, badgeEl) {
+    const ga = calculateGestationalAge(eddStr, new Date());
+    if (!eddStr) {
+      if (descEl) descEl.textContent = "예정일을 입력하면 임신 주수(16~23주/24~27주/28~35주/36주+)가 자동 계산돼요.";
+      if (badgeEl) badgeEl.textContent = "미설정";
+      return;
+    }
+    if (!ga) {
+      if (descEl) descEl.textContent = "올바른 출산예정일 범위를 입력해 주세요.";
+      if (badgeEl) badgeEl.textContent = "범위 확인";
+      return;
+    }
+    let stageName = "태동 인지 초기";
+    if (ga.weeks >= 36) stageName = "만삭·분만 대기기";
+    else if (ga.weeks >= 28) stageName = "표준 관리기";
+    else if (ga.weeks >= 24) stageName = "패턴 형성기";
+    const dDayText = ga.daysUntilEdd >= 0 ? `D-${ga.daysUntilEdd}` : `D+${Math.abs(ga.daysUntilEdd)}`;
+    if (descEl) descEl.textContent = `현재 임신 ${ga.weeks}주 ${ga.days}일 (${dDayText}) · ${stageName} 모드로 동작해요.`;
+    if (badgeEl) badgeEl.textContent = `${ga.weeks}주 ${ga.days}일`;
+  }
+
+  function renderWidgetAndAlertSettings(status = getInactivityStatus()) {
+    if (els.burstDebounceChips) {
+      els.burstDebounceChips.querySelectorAll(".chip").forEach((chip) => {
+        const val = Number(chip.dataset.debounce);
+        chip.classList.toggle("active", val === Number(state.prefs.burstDebounceSec));
+      });
+    }
+    if (els.prefFloatingWidgetEnabled) {
+      els.prefFloatingWidgetEnabled.checked = state.prefs.floatingWidgetEnabled;
+    }
+    if (els.widgetSupportHint) {
+      if (getAndroidBridge()) {
+        els.widgetSupportHint.textContent = "폰 바탕화면에 '아기 태동 기록' 홈 화면 위젯을 추가해 앱을 열지 않고 바로 기록할 수 있어요.";
+      } else {
+        els.widgetSupportHint.textContent = supportsDocumentPip()
+          ? "이 브라우저는 '항상 위에 위젯 띄우기(Document PiP)'를 지원해요."
+          : "이 브라우저는 독립 미니 팝업 창(?widget=1)으로 위젯을 열어드려요.";
+      }
+    }
+    if (els.thresholdStageHint) {
+      if (status.alertsDisabledByStage) {
+        els.thresholdStageHint.textContent = "현재 16~23주(인지 초기)이므로 불안 유발을 막기 위해 미기록 경고 알림이 자동 비활성화됩니다.";
+      } else if (status.stage.key === "pattern") {
+        els.thresholdStageHint.textContent = "24~27주(패턴 형성기)에는 강제 경고 대신 가벼운 체크인 리마인드만 표시됩니다.";
+      } else {
+        els.thresholdStageHint.textContent = "28주 이후 활동 시간대 기준 · 3~4시간 권장 (취침 시간대는 자동 일시 정지)";
+      }
+    }
+    if (els.alertThresholdChips) {
+      els.alertThresholdChips.querySelectorAll(".chip").forEach((chip) => {
+        const val = Number(chip.dataset.threshold);
+        chip.classList.toggle("active", val === Number(state.prefs.alertThresholdHours));
+      });
+    }
+    updateNotificationSettingsUI();
+  }
+
+  async function dispatchBrowserNotification(title, options) {
+    const opts = {
+      icon: "icon-192.png",
+      badge: "icon-192.png",
+      data: { url: "./index.html" },
+      ...options,
+    };
+    if (swRegistration && typeof swRegistration.showNotification === "function") {
+      await swRegistration.showNotification(title, opts);
+      return;
+    }
+    if ("Notification" in window) {
+      const n = new Notification(title, opts);
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    }
+  }
+
+  function checkAndSendInactivityNotification(status) {
+    if (getAndroidBridge()) return;
+    if (!status.isOverdue || status.inSleepWindow || !state.prefs.browserNotifyEnabled) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+    try {
+      const lastNotified = localStorage.getItem(STORAGE_KEYS.ALERT_NOTIFIED);
+      if (lastNotified === status.cycleKey) return;
+      localStorage.setItem(STORAGE_KEYS.ALERT_NOTIFIED, status.cycleKey);
+
+      const baby = getBabyDisplayName();
+      dispatchBrowserNotification(`${baby} 태동 확인 안내`, {
+        body: `${baby}의 최근 태동 기록이 ${status.thresholdHours}시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?`,
+        tag: "fetal-movement-inactivity",
+      }).catch((err) => {
+        console.error("브라우저 알림 표시 오류:", err);
+      });
+    } catch (err) {
+      console.error("브라우저 알림 표시 오류:", err);
+    }
+  }
+
+  function updateElapsedAndAlertUI() {
+    const status = getInactivityStatus();
+
+    if (isWidgetMode) {
+      renderWidgetCard(els.standaloneRefs, status);
+      checkAndSendInactivityNotification(status);
+      return;
+    }
+
+    els.todayDateLabel.textContent = formatKoreanDateHeader(new Date());
+    renderHeaderUI(status);
+    renderInactivityBanner(status);
+    renderFloatingWidget(status);
+
+    if (status.hasTodayKick) {
+      els.lastMovementRelative.textContent = status.inSleepWindow
+        ? `${status.elapsedText} · 취침 방해금지`
+        : status.elapsedText;
+      els.lastMovementRelative.classList.toggle("is-overdue", status.isOverdue);
+    } else {
+      els.lastMovementRelative.textContent = status.inSleepWindow
+        ? "취침 방해금지 중"
+        : status.isOverdue
+          ? `앱 실행 후 ${status.elapsedText}`
+          : "아직 기록이 없어요";
+      els.lastMovementRelative.classList.toggle("is-overdue", status.isOverdue);
+    }
+
+    if (pipWindowRef && !pipWindowRef.closed && pipRefs) {
+      renderWidgetCard(pipRefs, status);
+    }
+
+    checkAndSendInactivityNotification(status);
+  }
+
+  function renderStatsTab(status = getInactivityStatus()) {
+    renderBriefingReport();
+    renderHourlyChart();
+    renderWeeklyChart();
+    renderProfileSettingsUI();
+    renderWidgetAndAlertSettings(status);
+    renderPwaInstallUI();
+    renderServerSyncUI();
+    els.totalKicksStored.textContent = `${state.kicks.length}건`;
+    els.totalSessionsStored.textContent = `${state.sessions.length}건`;
+  }
+
+  function renderAll() {
+    const status = getInactivityStatus();
+    if (isWidgetMode) {
+      document.body.classList.add("widget-mode");
+      if (els.appShell) els.appShell.classList.add("hidden");
+      if (els.standaloneWidgetView) els.standaloneWidgetView.classList.remove("hidden");
+      renderWidgetCard(els.standaloneRefs, status);
+      checkAndSendInactivityNotification(status);
+      return;
+    }
+
+    document.body.classList.remove("widget-mode");
+    if (els.appShell) els.appShell.classList.remove("hidden");
+    if (els.standaloneWidgetView) els.standaloneWidgetView.classList.add("hidden");
+
+    els.todayDateLabel.textContent = formatKoreanDateHeader(new Date());
+    renderHeaderUI(status);
+    renderInactivityBanner(status);
+    renderRecordTab(status);
+    renderSessionUI();
+    renderContractionUI();
+    renderStatsTab(status);
+    renderFloatingWidget(status);
+
+    if (pipWindowRef && !pipWindowRef.closed && pipRefs) {
+      renderWidgetCard(pipRefs, status);
+    }
+
+    checkAndSendInactivityNotification(status);
+  }
+
+  // 모달 컨트롤 (확인, 온보딩, 2시간 경과)
+  function openModal({ title, message, confirmLabel = "확인", confirmClass = "btn-primary-rose", altLabel = null, onConfirm, onAlt = null }) {
+    els.modalTitle.textContent = title;
+    els.modalMessage.textContent = message;
+    modalConfirmHandler = onConfirm;
+    modalAltHandler = onAlt;
+
+    els.modalActions.innerHTML = "";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn-outline";
+    cancelBtn.textContent = "취소";
+    cancelBtn.addEventListener("click", closeModal);
+    els.modalActions.appendChild(cancelBtn);
+
+    if (altLabel && onAlt) {
+      const altBtn = document.createElement("button");
+      altBtn.type = "button";
+      altBtn.className = "btn-primary-sage";
+      altBtn.textContent = altLabel;
+      altBtn.addEventListener("click", () => {
+        const fn = modalAltHandler;
+        closeModal();
+        if (fn) fn();
+      });
+      els.modalActions.appendChild(altBtn);
+    }
+
+    const confirmBtn = document.createElement("button");
+    confirmBtn.type = "button";
+    confirmBtn.className = confirmClass;
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.addEventListener("click", () => {
+      const fn = modalConfirmHandler;
+      closeModal();
+      if (fn) fn();
+    });
+    els.modalActions.appendChild(confirmBtn);
+
+    els.confirmModal.classList.remove("hidden");
+  }
+
+  function closeModal() {
+    els.confirmModal.classList.add("hidden");
+    modalConfirmHandler = null;
+    modalAltHandler = null;
+  }
+
+  function openOnboardingModal() {
+    if (!els.onboardingModal || isWidgetMode) return;
+    const p = state.userProfile;
+    els.onbEddInput.value = p.edd || "";
+    els.onbBabyNicknameInput.value = p.babyNickname || "";
+    els.onbHospitalPhoneInput.value = p.hospitalPhone || "";
+    els.onbSleepStart.value = p.sleepWindow.start || "23:00";
+    els.onbSleepEnd.value = p.sleepWindow.end || "07:30";
+    updateWeekPreview(p.edd, els.onbWeekPreview, null);
+    els.onboardingModal.classList.remove("hidden");
+  }
+
+  function closeOnboardingModal(markDone = true) {
+    if (markDone && !state.userProfile.onboardingDone) {
+      state.userProfile.onboardingDone = true;
+      saveUserProfile();
+    }
+    if (els.onboardingModal) els.onboardingModal.classList.add("hidden");
+  }
+
+  function saveOnboardingProfile() {
+    state.userProfile.edd = els.onbEddInput.value || "";
+    state.userProfile.babyNickname = (els.onbBabyNicknameInput.value || "").trim().slice(0, 20);
+    state.userProfile.hospitalPhone = (els.onbHospitalPhoneInput.value || "").trim().slice(0, 25);
+    state.userProfile.sleepWindow = {
+      enabled: true,
+      start: els.onbSleepStart.value || "23:00",
+      end: els.onbSleepEnd.value || "07:30",
+    };
+    state.userProfile.onboardingDone = true;
+    saveUserProfile();
+    closeOnboardingModal(false);
+    renderAll();
+    showToast("맞춤 프로필 설정을 저장했어요.");
+  }
+
+  function openTwoHourAlertModal() {
+    if (!els.twoHourAlertModal) return;
+    const telHref = sanitizeTelHref(state.userProfile.hospitalPhone);
+    if (els.twoHourModalCallLink) {
+      if (telHref) {
+        els.twoHourModalCallLink.href = telHref;
+        els.twoHourModalCallLink.classList.remove("hidden");
+      } else {
+        els.twoHourModalCallLink.classList.add("hidden");
+      }
+    }
+    els.twoHourAlertModal.classList.remove("hidden");
+  }
+
+  function closeTwoHourAlertModal() {
+    if (els.twoHourAlertModal) els.twoHourAlertModal.classList.add("hidden");
+  }
+
+  // 내보내기 / 가져오기 / 초기화
+  function handleExportJson() {
+    const payload = {
+      app: "fetal-movement-tracker",
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      userProfile: state.userProfile,
+      kicks: state.kicks,
+      sessions: state.sessions,
+      contractions: state.contractions,
+    };
+    const jsonStr = JSON.stringify(payload, null, 2);
+    const filename = `fetal-movement-backup-${getLocalDateKey()}.json`;
+
+    const bridge = getAndroidBridge();
+    if (bridge && typeof bridge.exportJson === "function") {
+      try {
+        const exported = bridge.exportJson(jsonStr, filename);
+        if (exported) {
+          showToast("JSON 백업 파일을 내보냈어요.");
+          return;
+        }
+      } catch (err) {
+        console.warn("AndroidBridge JSON 내보내기 오류:", err);
+      }
+    }
+
+    const blob = new Blob([jsonStr], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("JSON 백업 파일을 내보냈어요.");
+  }
+
+  function applyImportedData(kicks, sessions, contractions, importedProfile, mode) {
+    if (mode === "replace") {
+      state.kicks = kicks;
+      state.sessions = sessions;
+      state.contractions = contractions;
+      if (importedProfile) {
+        state.userProfile = normalizeUserProfile({ ...importedProfile, onboardingDone: true });
+        saveUserProfile({ skipAutoSync: true });
+      }
+    } else {
+      const existingKickIds = new Set(state.kicks.map((k) => k.id));
+      kicks.forEach((k) => {
+        if (!existingKickIds.has(k.id)) {
+          state.kicks.push(k);
+          existingKickIds.add(k.id);
+        }
+      });
+      const existingSessionIds = new Set(state.sessions.map((s) => s.id));
+      sessions.forEach((s) => {
+        if (!existingSessionIds.has(s.id)) {
+          state.sessions.push(s);
+          existingSessionIds.add(s.id);
+        }
+      });
+      const existingContractionIds = new Set(state.contractions.map((c) => c.id));
+      contractions.forEach((c) => {
+        if (!existingContractionIds.has(c.id)) {
+          state.contractions.push(c);
+          existingContractionIds.add(c.id);
+        }
+      });
+    }
+    state.sessions.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+    state.contractions.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+    state.lastAddedKickId = null;
+    els.undoBar.classList.add("hidden");
+    saveMainData({ syncMode: mode === "replace" ? "replace" : "merge" });
+    renderAll();
+    showToast(`태동 ${kicks.length}건, 10회 측정 ${sessions.length}건을 불러왔어요.`);
+  }
+
+  function handleImportFileChange(e) {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        if (!parsed || typeof parsed !== "object" || (!Array.isArray(parsed.kicks) && !Array.isArray(parsed.sessions))) {
+          showToast("올바른 태동 백업 JSON 파일이 아니에요.");
+          return;
+        }
+
+        const importedKicks = (Array.isArray(parsed.kicks) ? parsed.kicks : [])
+          .map(normalizeImportedKick)
+          .filter(Boolean);
+        const importedSessions = (Array.isArray(parsed.sessions) ? parsed.sessions : [])
+          .map(normalizeImportedSession)
+          .filter(Boolean);
+        const importedContractions = (Array.isArray(parsed.contractions) ? parsed.contractions : [])
+          .map(normalizeImportedContraction)
+          .filter(Boolean);
+        const importedProfile = parsed.userProfile && typeof parsed.userProfile === "object" ? parsed.userProfile : null;
+
+        if (importedKicks.length === 0 && importedSessions.length === 0 && importedContractions.length === 0) {
+          showToast("가져올 수 있는 유효한 기록이 없어요.");
+          return;
+        }
+
+        if (state.kicks.length === 0 && state.sessions.length === 0 && state.contractions.length === 0) {
+          applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "replace");
+          return;
+        }
+
+        openModal({
+          title: "JSON 데이터 가져오기",
+          message: `파일에서 태동 ${importedKicks.length}건, 10회 측정 ${importedSessions.length}건을 찾았어요.\n기존 기록과 합치시겠어요, 아니면 덮어쓰시겠어요?`,
+          altLabel: "기존과 합치기",
+          confirmLabel: "덮어쓰기",
+          confirmClass: "btn-primary-rose",
+          onAlt: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "merge"),
+          onConfirm: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "replace"),
+        });
+      } catch (err) {
+        console.error("JSON 파싱 오류:", err);
+        showToast("JSON 파일을 읽는 중 오류가 발생했어요.");
+      }
+    };
+    reader.readAsText(file, "utf-8");
+  }
+
+  function handleResetAllData() {
+    openModal({
+      title: "전체 데이터 초기화",
+      message: "저장된 모든 태동 기록과 10회 측정·배뭉침 히스토리가 영구 삭제됩니다.\n필요하다면 먼저 JSON 내보내기로 백업해 주세요.",
+      confirmLabel: "모두 삭제하기",
+      confirmClass: "btn-primary-rose",
+      onConfirm: () => {
+        state.kicks = [];
+        state.sessions = [];
+        state.contractions = [];
+        state.lastAddedKickId = null;
+        els.undoBar.classList.add("hidden");
+        handleSessionReset();
+        saveMainData({ syncMode: "replace" });
+        renderAll();
+        showToast("모든 데이터를 초기화했어요.");
+      },
+    });
+  }
+
+  // 독립 미니 위젯 창 (Document PiP & ?widget=1 팝업)
+  function openPopupWidgetWindow() {
+    const bridge = getAndroidBridge();
+    if (bridge) {
+      if (typeof bridge.requestPinHomeWidget === "function" && bridge.requestPinHomeWidget()) {
+        showToast("홈 화면에 위젯 추가 창을 열었어요.");
+      } else {
+        showToast("폰 홈 화면을 길게 눌러 [위젯] → [아기 태동 기록]을 추가해 주세요.");
+      }
+      return null;
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("widget", "1");
+    const popup = window.open(
+      url.toString(),
+      "fetalMovementQuickWidget",
+      "width=340,height=370,popup=yes,resizable=yes,scrollbars=no"
+    );
+    if (!popup) {
+      showToast("팝업이 차단되었어요. 브라우저에서 팝업 허용 후 다시 시도해 주세요.");
+      return null;
+    }
+    popup.focus();
+    return popup;
+  }
+
+  async function openDocumentPipWidget() {
+    if (pipWindowRef && !pipWindowRef.closed) {
+      pipWindowRef.focus();
+      return;
+    }
+
+    const pipWin = await window.documentPictureInPicture.requestWindow({
+      width: 320,
+      height: 340,
+    });
+
+    pipWin.document.title = "태동 간편 위젯";
+    [...document.styleSheets].forEach((sheet) => {
+      try {
+        const cssRules = [...sheet.cssRules].map((r) => r.cssText).join("\n");
+        const styleEl = pipWin.document.createElement("style");
+        styleEl.textContent = cssRules;
+        pipWin.document.head.appendChild(styleEl);
+      } catch (err) {
+        if (sheet.href) {
+          const linkEl = pipWin.document.createElement("link");
+          linkEl.rel = "stylesheet";
+          linkEl.href = sheet.href;
+          pipWin.document.head.appendChild(linkEl);
+        }
+      }
+    });
+
+    pipWin.document.body.className = "widget-mode";
+    pipWin.document.body.innerHTML = `
+      <main class="standalone-widget-shell pip-shell">
+        <section class="widget-card">
+          <header class="widget-card-header">
+            <div class="widget-brand">
+              <svg viewBox="0 0 36 36" width="22" height="22" fill="none" aria-hidden="true">
+                <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
+                <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+              </svg>
+              <strong class="widget-brand-title">태동 간편 위젯</strong>
+            </div>
+            <button type="button" class="widget-full-link" id="pipFocusAppBtn" style="border:none;cursor:pointer;">앱 보기</button>
+          </header>
+          <div class="widget-alert-box hidden" id="pipAlertBox" role="alert">
+            <strong class="widget-alert-title" id="pipAlertTitle">일상 기록 공백</strong>
+            <span class="widget-alert-desc" id="pipAlertDesc">움직임을 살피거나 필요 시 의료진과 상담하세요.</span>
+          </div>
+          <div class="widget-stats-grid">
+            <div class="widget-stat-box">
+              <span class="widget-stat-label">오늘 태동</span>
+              <div class="widget-stat-val-row">
+                <strong class="widget-stat-number" id="pipTodayCount">0</strong>
+                <span class="widget-stat-unit">회</span>
+              </div>
+            </div>
+            <div class="widget-stat-box">
+              <span class="widget-stat-label">마지막 태동</span>
+              <strong class="widget-stat-elapsed" id="pipElapsed">아직 기록 없음</strong>
+              <span class="widget-stat-sub" id="pipLastTime">-</span>
+            </div>
+          </div>
+          <button type="button" class="widget-kick-btn" id="pipKickBtn">
+            <span class="widget-kick-heart" aria-hidden="true">♥</span>
+            <span class="widget-kick-label">태동 기록하기 (+1)</span>
+          </button>
+          <div class="widget-undo-bar hidden" id="pipUndoBar" role="status">
+            <span id="pipUndoText">방금 기록되었어요</span>
+            <button type="button" class="widget-undo-btn" id="pipUndoBtn">취소</button>
+          </div>
+          <p class="widget-footnote">관찰 보조용 · 걱정될 땐 산부인과 상담</p>
+        </section>
+      </main>
+    `;
+
+    pipWindowRef = pipWin;
+    pipRefs = {
+      alertBox: pipWin.document.getElementById("pipAlertBox"),
+      alertTitle: pipWin.document.getElementById("pipAlertTitle"),
+      alertDesc: pipWin.document.getElementById("pipAlertDesc"),
+      todayCount: pipWin.document.getElementById("pipTodayCount"),
+      elapsed: pipWin.document.getElementById("pipElapsed"),
+      lastTime: pipWin.document.getElementById("pipLastTime"),
+      kickBtn: pipWin.document.getElementById("pipKickBtn"),
+      undoBar: pipWin.document.getElementById("pipUndoBar"),
+      undoText: pipWin.document.getElementById("pipUndoText"),
+      undoBtn: pipWin.document.getElementById("pipUndoBtn"),
+    };
+
+    pipRefs.kickBtn.addEventListener("click", () => handleWidgetQuickKick({ showFeedback: false }));
+    pipRefs.undoBtn.addEventListener("click", handleWidgetUndoKick);
+    pipWin.document.getElementById("pipFocusAppBtn").addEventListener("click", () => window.focus());
+
+    pipWin.addEventListener("pagehide", () => {
+      pipWindowRef = null;
+      pipRefs = null;
+    });
+
+    renderWidgetCard(pipRefs, getInactivityStatus());
+  }
+
+  async function openQuickWidgetWindow() {
+    const bridge = getAndroidBridge();
+    if (bridge) {
+      openPopupWidgetWindow();
+      return;
+    }
+    if (supportsDocumentPip()) {
+      try {
+        await openDocumentPipWidget();
+        return;
+      } catch (err) {
+        console.warn("Document PiP 실행 실패, 팝업 위젯으로 전환합니다:", err);
+      }
+    }
+    openPopupWidgetWindow();
+  }
+
+  async function handleBrowserNotifyToggle() {
+    const bridge = getAndroidBridge();
+    if (bridge) {
+      if (!els.prefBrowserNotifyEnabled.checked) {
+        state.prefs.browserNotifyEnabled = false;
+        savePrefs();
+        updateNotificationSettingsUI();
+        showToast("백그라운드 미기록 알림을 껐어요.");
+        return;
+      }
+      state.prefs.browserNotifyEnabled = true;
+      savePrefs();
+      const permitted = typeof bridge.areNotificationsEnabled === "function"
+        ? Boolean(bridge.areNotificationsEnabled())
+        : false;
+      if (!permitted && typeof bridge.requestNotificationPermission === "function") {
+        bridge.requestNotificationPermission();
+        updateNotificationSettingsUI();
+        showToast("알림 권한을 허용해 주세요.");
+      } else {
+        updateNotificationSettingsUI();
+        showToast("백그라운드 미기록 알림이 켜졌어요.");
+      }
+      return;
+    }
+
+    if (!("Notification" in window)) {
+      els.prefBrowserNotifyEnabled.checked = false;
+      showToast("이 브라우저는 푸시 알림을 지원하지 않아요.");
+      return;
+    }
+
+    if (!els.prefBrowserNotifyEnabled.checked) {
+      state.prefs.browserNotifyEnabled = false;
+      savePrefs();
+      updateNotificationSettingsUI();
+      showToast("브라우저 미기록 알림을 껐어요.");
+      return;
+    }
+
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+    }
+
+    if (perm === "granted") {
+      state.prefs.browserNotifyEnabled = true;
+      savePrefs();
+      updateNotificationSettingsUI();
+      showToast("브라우저 미기록 알림이 켜졌어요.");
+    } else {
+      state.prefs.browserNotifyEnabled = false;
+      els.prefBrowserNotifyEnabled.checked = false;
+      savePrefs();
+      updateNotificationSettingsUI();
+      showToast("알림 권한이 허용되지 않아 켤 수 없어요.");
+    }
+  }
+
+  async function handleTestNotification() {
+    const bridge = getAndroidBridge();
+    if (bridge) {
+      const permitted = typeof bridge.areNotificationsEnabled === "function"
+        ? Boolean(bridge.areNotificationsEnabled())
+        : false;
+      if (!permitted) {
+        if (typeof bridge.requestNotificationPermission === "function") {
+          bridge.requestNotificationPermission();
+        }
+        showToast("안드로이드 설정에서 알림 권한을 먼저 허용해 주세요.");
+        return;
+      }
+      if (typeof bridge.sendTestNotification === "function" && bridge.sendTestNotification()) {
+        showToast("테스트 알림을 보냈어요.");
+      } else {
+        showToast("테스트 알림을 보내지 못했어요.");
+      }
+      return;
+    }
+
+    if (!("Notification" in window)) {
+      showToast("이 브라우저는 푸시 알림을 지원하지 않아요.");
+      return;
+    }
+
+    let perm = Notification.permission;
+    if (perm === "default") {
+      perm = await Notification.requestPermission();
+      updateNotificationSettingsUI();
+    }
+
+    if (perm !== "granted") {
+      showToast("브라우저 설정에서 알림 권한을 먼저 허용해 주세요.");
+      return;
+    }
+
+    try {
+      await dispatchBrowserNotification("태동 알림 테스트", {
+        body: "아기 태동 미기록 알림이 정상적으로 작동하고 있어요.",
+        tag: "fetal-movement-test",
+      });
+      showToast("테스트 알림을 보냈어요.");
+    } catch (err) {
+      console.error("테스트 알림 오류:", err);
+      showToast("알림을 띄우는 중 오류가 발생했어요.");
+    }
+  }
+
+  // 탭 전환
+  function switchTab(tabId) {
+    state.activeTab = tabId;
+    els.tabPanels.forEach((panel) => {
+      panel.classList.toggle("active", panel.id === tabId);
+    });
+    els.navItems.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabId);
+    });
+    renderHeaderPill();
+    if (tabId === "tab-stats") {
+      renderStatsTab();
+    }
+  }
+
+  // 이벤트 바인딩
+  function bindEvents() {
+    els.navItems.forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    if (els.headerStageBtn) {
+      els.headerStageBtn.addEventListener("click", openOnboardingModal);
+    }
+
+    els.activeSessionPill.addEventListener("click", () => switchTab("tab-session"));
+
+    els.feelingChips.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      state.selectedFeeling = chip.dataset.feeling;
+      state.selectedType = chip.dataset.type || "kick";
+      els.feelingChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+    });
+
+    els.intensityChips.addEventListener("click", (e) => {
+      const chip = e.target.closest(".chip");
+      if (!chip) return;
+      state.selectedIntensity = chip.dataset.intensity;
+      els.intensityChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+    });
+
+    if (els.symptomTagChips) {
+      els.symptomTagChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".tag-chip");
+        if (!chip) return;
+        const tag = chip.dataset.tag;
+        if (!tag) return;
+        const idx = state.selectedTags.indexOf(tag);
+        if (idx === -1) {
+          state.selectedTags.push(tag);
+          chip.classList.add("active");
+        } else {
+          state.selectedTags.splice(idx, 1);
+          chip.classList.remove("active");
+        }
+      });
+    }
+
+    els.recordKickBtn.addEventListener("click", handleQuickKickRecord);
+    if (els.recordHiccupBtn) {
+      els.recordHiccupBtn.addEventListener("click", handleHiccupRecord);
+    }
+    if (els.closeHiccupTipBtn) {
+      els.closeHiccupTipBtn.addEventListener("click", () => {
+        state.prefs.hiccupTipSeen = true;
+        savePrefs();
+        if (els.hiccupFirstTip) els.hiccupFirstTip.classList.add("hidden");
+      });
+    }
+
+    els.quickMemoInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleQuickKickRecord();
+      }
+    });
+    els.undoLastBtn.addEventListener("click", handleUndoLastKick);
+
+    // 탭 2 서브모드 전환 & 10회 측정 & 배뭉침 타이머
+    if (els.submodeKickBtn) {
+      els.submodeKickBtn.addEventListener("click", () => switchSessionSubmode("kick"));
+    }
+    if (els.submodeContractionBtn) {
+      els.submodeContractionBtn.addEventListener("click", () => switchSessionSubmode("contraction"));
+    }
+
+    els.sessionStartPauseBtn.addEventListener("click", handleSessionStartOrPause);
+    els.sessionTapKickBtn.addEventListener("click", handleSessionTapKick);
+    els.sessionUndoKickBtn.addEventListener("click", handleSessionUndoKick);
+    els.sessionResetBtn.addEventListener("click", handleSessionReset);
+
+    if (els.sessionSetPhoneBtn) {
+      els.sessionSetPhoneBtn.addEventListener("click", openOnboardingModal);
+    }
+    if (els.sessionViewSummaryBtn) {
+      els.sessionViewSummaryBtn.addEventListener("click", () => {
+        switchTab("tab-stats");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    els.syncSessionToDaily.addEventListener("change", () => {
+      state.prefs.syncSessionToDaily = els.syncSessionToDaily.checked;
+      savePrefs();
+    });
+
+    if (els.contractionToggleBtn) {
+      els.contractionToggleBtn.addEventListener("click", handleToggleContraction);
+    }
+    if (els.clearContractionsBtn) {
+      els.clearContractionsBtn.addEventListener("click", handleClearContractions);
+    }
+
+    // 진료실 브리핑 리포트
+    if (els.briefingPeriod7Btn) {
+      els.briefingPeriod7Btn.addEventListener("click", () => {
+        state.briefingDays = 7;
+        renderBriefingReport();
+      });
+    }
+    if (els.briefingPeriod14Btn) {
+      els.briefingPeriod14Btn.addEventListener("click", () => {
+        state.briefingDays = 14;
+        renderBriefingReport();
+      });
+    }
+    if (els.copyBriefingBtn) {
+      els.copyBriefingBtn.addEventListener("click", copyClinicBriefingText);
+    }
+
+    // 프로필 설정
+    if (els.prefEddInput) {
+      els.prefEddInput.addEventListener("input", () => {
+        updateWeekPreview(els.prefEddInput.value, els.calculatedWeekPreview, els.profileWeekBadge);
+      });
+    }
+    if (els.prefSleepEnabled) {
+      els.prefSleepEnabled.addEventListener("change", () => {
+        if (els.sleepTimeInputsWrap) {
+          els.sleepTimeInputsWrap.classList.toggle("hidden", !els.prefSleepEnabled.checked);
+        }
+      });
+    }
+    if (els.saveProfileBtn) {
+      els.saveProfileBtn.addEventListener("click", () => {
+        state.userProfile.edd = els.prefEddInput.value || "";
+        state.userProfile.babyNickname = (els.prefBabyNicknameInput.value || "").trim().slice(0, 20);
+        state.userProfile.hospitalPhone = (els.prefHospitalPhoneInput.value || "").trim().slice(0, 25);
+        state.userProfile.sleepWindow = {
+          enabled: Boolean(els.prefSleepEnabled.checked),
+          start: els.prefSleepStart.value || "23:00",
+          end: els.prefSleepEnd.value || "07:30",
+        };
+        state.userProfile.onboardingDone = true;
+        saveUserProfile();
+        renderAll();
+        showToast("주수 · 프로필 설정을 저장했어요.");
+      });
+    }
+
+    // 온보딩 모달
+    if (els.onbEddInput) {
+      els.onbEddInput.addEventListener("input", () => {
+        updateWeekPreview(els.onbEddInput.value, els.onbWeekPreview, null);
+      });
+    }
+    if (els.onbSkipBtn) {
+      els.onbSkipBtn.addEventListener("click", () => closeOnboardingModal(true));
+    }
+    if (els.onbSaveBtn) {
+      els.onbSaveBtn.addEventListener("click", saveOnboardingProfile);
+    }
+    if (els.onboardingModal) {
+      els.onboardingModal.addEventListener("click", (e) => {
+        if (e.target === els.onboardingModal) closeOnboardingModal(true);
+      });
+    }
+
+    // 2시간 경과 모달
+    if (els.twoHourModalSummaryBtn) {
+      els.twoHourModalSummaryBtn.addEventListener("click", () => {
+        closeTwoHourAlertModal();
+        switchTab("tab-stats");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+    if (els.twoHourModalCloseBtn) {
+      els.twoHourModalCloseBtn.addEventListener("click", closeTwoHourAlertModal);
+    }
+
+    // 데이터 관리
+    els.exportJsonBtn.addEventListener("click", handleExportJson);
+    els.importJsonInput.addEventListener("change", handleImportFileChange);
+    els.resetAllDataBtn.addEventListener("click", handleResetAllData);
+
+    els.confirmModal.addEventListener("click", (e) => {
+      if (e.target === els.confirmModal) closeModal();
+    });
+
+    // 헤더 위젯 & 미기록 주의 배너
+    if (els.headerWidgetPopoutBtn) {
+      els.headerWidgetPopoutBtn.addEventListener("click", openQuickWidgetWindow);
+    }
+    if (els.alertRecordNowBtn) {
+      els.alertRecordNowBtn.addEventListener("click", () => {
+        handleWidgetQuickKick({ showFeedback: false });
+        showToast("태동을 바로 기록했어요.");
+      });
+    }
+    if (els.alertStartSessionBtn) {
+      els.alertStartSessionBtn.addEventListener("click", () => {
+        if (state.activeSession.status === "idle" || state.activeSession.status === "completed") {
+          startNewSession({ autoSwitch: true });
+        } else {
+          switchSessionSubmode("kick");
+          switchTab("tab-session");
+        }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+    }
+
+    // 인앱 플로팅 미니 위젯
+    if (els.fwQuickKickBtn) {
+      els.fwQuickKickBtn.addEventListener("click", () => handleWidgetQuickKick());
+    }
+    if (els.fwPillKickBtn) {
+      els.fwPillKickBtn.addEventListener("click", () => handleWidgetQuickKick());
+    }
+    if (els.fwPopoutBtn) {
+      els.fwPopoutBtn.addEventListener("click", openQuickWidgetWindow);
+    }
+    if (els.fwCollapseBtn) {
+      els.fwCollapseBtn.addEventListener("click", () => {
+        state.prefs.floatingWidgetCollapsed = true;
+        savePrefs();
+        renderFloatingWidget(getInactivityStatus());
+      });
+    }
+    if (els.fwExpandBtn) {
+      els.fwExpandBtn.addEventListener("click", () => {
+        state.prefs.floatingWidgetCollapsed = false;
+        savePrefs();
+        renderFloatingWidget(getInactivityStatus());
+      });
+    }
+    if (els.fwHideBtn) {
+      els.fwHideBtn.addEventListener("click", () => {
+        state.prefs.floatingWidgetEnabled = false;
+        savePrefs();
+        renderAll();
+        showToast("플로팅 위젯을 숨겼어요. 리포트·설정 탭에서 다시 켤 수 있어요.");
+      });
+    }
+
+    // 연타 쿨다운 & 위젯 & 알림 설정
+    if (els.burstDebounceChips) {
+      els.burstDebounceChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        const val = Number(chip.dataset.debounce);
+        if (![0, 1.5, 2].includes(val)) return;
+        state.prefs.burstDebounceSec = val;
+        savePrefs();
+        renderAll();
+        showToast(val === 0 ? "연속 움직임 묶기를 껐어요." : `${val}초 내 연속 움직임을 1회로 묶어요.`);
+      });
+    }
+    if (els.prefFloatingWidgetEnabled) {
+      els.prefFloatingWidgetEnabled.addEventListener("change", () => {
+        state.prefs.floatingWidgetEnabled = els.prefFloatingWidgetEnabled.checked;
+        savePrefs();
+        renderAll();
+      });
+    }
+    if (els.openPipWidgetBtn) {
+      els.openPipWidgetBtn.addEventListener("click", openQuickWidgetWindow);
+    }
+    if (els.openPopupWidgetBtn) {
+      els.openPopupWidgetBtn.addEventListener("click", openPopupWidgetWindow);
+    }
+    if (els.alertThresholdChips) {
+      els.alertThresholdChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        const val = Number(chip.dataset.threshold);
+        if (![0, 1, 2, 3, 4].includes(val)) return;
+        state.prefs.alertThresholdHours = val;
+        savePrefs();
+        renderAll();
+        showToast(val === 0 ? "미기록 리마인드를 껐어요." : `미기록 리마인드 기준을 ${val}시간으로 설정했어요.`);
+      });
+    }
+    if (els.prefBrowserNotifyEnabled) {
+      els.prefBrowserNotifyEnabled.addEventListener("change", handleBrowserNotifyToggle);
+    }
+    if (els.testNotificationBtn) {
+      els.testNotificationBtn.addEventListener("click", handleTestNotification);
+    }
+
+    // 독립 미니 위젯 (?widget=1)
+    if (els.standaloneRefs.kickBtn) {
+      els.standaloneRefs.kickBtn.addEventListener("click", () => handleWidgetQuickKick({ fromStandalone: true, showFeedback: false }));
+    }
+    if (els.standaloneRefs.undoBtn) {
+      els.standaloneRefs.undoBtn.addEventListener("click", handleWidgetUndoKick);
+    }
+
+    // PWA 설치 버튼
+    [els.headerInstallBtn, els.startInstallBtn, els.settingsInstallBtn].forEach((btn) => {
+      if (btn) btn.addEventListener("click", handleInstallAppClick);
+    });
+
+    // 로컬 서버 연결 & 동기화
+    [els.startCopyUrlBtn, els.settingsCopyUrlBtn].forEach((btn) => {
+      if (btn) btn.addEventListener("click", copyLanUrl);
+    });
+    [els.quickSyncBtn, els.serverSyncNowBtn].forEach((btn) => {
+      if (btn) btn.addEventListener("click", () => syncWithServer({ mode: "merge", silent: false }));
+    });
+    if (els.prefAutoServerSync) {
+      els.prefAutoServerSync.addEventListener("change", () => {
+        state.prefs.autoServerSync = els.prefAutoServerSync.checked;
+        savePrefs();
+        showToast(state.prefs.autoServerSync ? "자동 서버 동기화가 켜졌어요." : "자동 서버 동기화가 꺼졌어요.");
+      });
+    }
+
+    // PWA 설치 이벤트
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      renderPwaInstallUI();
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      isStandaloneApp = true;
+      renderPwaInstallUI();
+      showToast("앱이 성공적으로 설치되었어요!");
+    });
+
+    // 창 간 실시간 동기화
+    window.addEventListener("storage", (e) => {
+      if (Object.values(STORAGE_KEYS).includes(e.key)) {
+        loadState();
+        syncTimerLoop();
+        syncContractionTimerLoop();
+        renderAll();
+      }
+    });
+    window.addEventListener("focus", () => {
+      loadState();
+      pullFromAndroidBridge({ isInit: false, showToastOnNew: true });
+      syncTimerLoop();
+      syncContractionTimerLoop();
+      renderAll();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        loadState();
+        pullFromAndroidBridge({ isInit: false, showToastOnNew: true });
+        syncTimerLoop();
+        syncContractionTimerLoop();
+        renderAll();
+      }
+    });
+  }
+
+  // PWA 설치 & 서비스 워커
+  function detectStandaloneMode() {
+    return (
+      (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
+      window.navigator.standalone === true
+    );
+  }
+
+  function detectIosDevice() {
+    const ua = navigator.userAgent || "";
+    return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  }
+
+  async function registerServiceWorker() {
+    const proto = window.location.protocol;
+    if (proto !== "http:" && proto !== "https:") {
+      return null;
+    }
+    if (!("serviceWorker" in navigator)) {
+      return null;
+    }
+    try {
+      swRegistration = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+      return swRegistration;
+    } catch (err) {
+      console.warn("서비스 워커 등록 건너뜀:", err);
+      return null;
+    }
+  }
+
+  async function handleInstallAppClick() {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          deferredInstallPrompt = null;
+        }
+        renderPwaInstallUI();
+      } catch (err) {
+        console.warn("앱 설치 프롬프트 오류:", err);
+      }
+      return;
+    }
+
+    if (isIosDevice && !isStandaloneApp) {
+      openModal({
+        title: "iPhone / iPad 홈 화면에 추가",
+        message: "iOS Safari에서는 브라우저 하단(또는 상단)의 공유 버튼(□↑)을 누른 뒤\n'홈 화면에 추가'를 선택하면 앱처럼 설치해 사용할 수 있어요.",
+        confirmLabel: "확인",
+        confirmClass: "btn-primary-rose",
+        onConfirm: () => {},
+      });
+    }
+  }
+
+  function renderPwaInstallUI() {
+    if (isWidgetMode) return;
+
+    isStandaloneApp = detectStandaloneMode();
+    isIosDevice = detectIosDevice();
+
+    const canNativeInstall = Boolean(deferredInstallPrompt) && !isStandaloneApp;
+    const showIosGuide = isIosDevice && !isStandaloneApp && !canNativeInstall;
+
+    if (els.headerInstallBtn) {
+      els.headerInstallBtn.classList.toggle("hidden", !(canNativeInstall || showIosGuide));
+    }
+    if (els.startInstallBox) {
+      els.startInstallBox.classList.toggle("hidden", !(canNativeInstall || showIosGuide));
+    }
+    if (els.startInstallBtn) {
+      els.startInstallBtn.classList.toggle("hidden", !canNativeInstall);
+    }
+    if (els.startIosGuide) {
+      els.startIosGuide.classList.toggle("hidden", !showIosGuide);
+    }
+    if (els.startInstallDesc) {
+      els.startInstallDesc.classList.toggle("hidden", showIosGuide);
+    }
+    if (els.settingsInstallBtn) {
+      els.settingsInstallBtn.classList.toggle("hidden", !(canNativeInstall || showIosGuide));
+      els.settingsInstallBtn.textContent = showIosGuide ? "iOS 설치 방법 보기" : "앱으로 설치하기";
+    }
+
+    if (els.pwaInstallStatusBadge && els.pwaInstallStatusDesc) {
+      if (getAndroidBridge()) {
+        els.pwaInstallStatusBadge.textContent = "안드로이드 앱";
+        els.pwaInstallStatusDesc.textContent = "안드로이드 전용 앱으로 실행 중이에요. 폰 홈 화면에 위젯을 추가하면 앱을 열지 않고도 태동을 바로 기록할 수 있어요.";
+      } else if (isStandaloneApp) {
+        els.pwaInstallStatusBadge.textContent = "앱 실행 중";
+        els.pwaInstallStatusDesc.textContent = "이미 앱으로 설치되어 독립 창에서 실행 중이에요. 오프라인에서도 기록할 수 있습니다.";
+      } else if (canNativeInstall) {
+        els.pwaInstallStatusBadge.textContent = "설치 가능";
+        els.pwaInstallStatusDesc.textContent = "아래 [앱으로 설치하기] 버튼을 누르면 스마트폰 홈 화면이나 PC 바탕화면에 앱으로 설치돼요.";
+      } else if (showIosGuide) {
+        els.pwaInstallStatusBadge.textContent = "iOS 안내";
+        els.pwaInstallStatusDesc.textContent = "Safari 공유(□↑) → '홈 화면에 추가'를 선택하면 앱 아이콘이 생성돼요.";
+      } else if (window.location.protocol === "file:") {
+        els.pwaInstallStatusBadge.textContent = "로컬 파일";
+        els.pwaInstallStatusDesc.textContent = "앱 설치(PWA)를 사용하려면 PC에서 '앱 실행하기.bat' 또는 웹 서버(http/https)로 열어주세요.";
+      } else {
+        els.pwaInstallStatusBadge.textContent = "웹 사용 중";
+        els.pwaInstallStatusDesc.textContent = "브라우저 메뉴에서 '앱 설치' 또는 '홈 화면에 추가'를 선택해 설치할 수 있어요.";
+      }
+    }
+
+    updateStartConnectCardVisibility();
+  }
+
+  function updateStartConnectCardVisibility() {
+    if (!els.startConnectCard) return;
+    const installVisible = els.startInstallBox && !els.startInstallBox.classList.contains("hidden");
+    const serverVisible = serverState.connected;
+    els.startConnectCard.classList.toggle("hidden", !(installVisible || serverVisible));
+  }
+
+  // 로컬 서버 연결 및 PC↔폰 원클릭 동기화
+  function mergeServerRecords(remoteKicks = [], remoteSessions = [], remoteContractions = [], remoteProfile = null) {
+    const normalizedKicks = (Array.isArray(remoteKicks) ? remoteKicks : [])
+      .map(normalizeImportedKick)
+      .filter(Boolean);
+    const normalizedSessions = (Array.isArray(remoteSessions) ? remoteSessions : [])
+      .map(normalizeImportedSession)
+      .filter(Boolean);
+    const normalizedContractions = (Array.isArray(remoteContractions) ? remoteContractions : [])
+      .map(normalizeImportedContraction)
+      .filter(Boolean);
+
+    const existingKickIds = new Set(state.kicks.map((k) => k.id));
+    normalizedKicks.forEach((k) => {
+      if (!existingKickIds.has(k.id)) {
+        state.kicks.push(k);
+        existingKickIds.add(k.id);
+      }
+    });
+    state.kicks.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+    const existingSessionIds = new Set(state.sessions.map((s) => s.id));
+    normalizedSessions.forEach((s) => {
+      if (!existingSessionIds.has(s.id)) {
+        state.sessions.push(s);
+        existingSessionIds.add(s.id);
+      }
+    });
+    state.sessions.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
+
+    const existingContractionIds = new Set(state.contractions.map((c) => c.id));
+    normalizedContractions.forEach((c) => {
+      if (!existingContractionIds.has(c.id)) {
+        state.contractions.push(c);
+        existingContractionIds.add(c.id);
+      }
+    });
+    state.contractions.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+
+    if (remoteProfile && typeof remoteProfile === "object" && !state.userProfile.edd && remoteProfile.edd) {
+      state.userProfile = normalizeUserProfile(remoteProfile);
+      saveUserProfile({ skipAutoSync: true });
+    }
+  }
+
+  function formatSyncTimeLabel(iso) {
+    if (!iso) return "동기화 대기 중";
+    return `마지막 동기화: ${formatKoreanDateTimeShort(iso)}`;
+  }
+
+  function renderServerSyncUI() {
+    if (isWidgetMode) return;
+
+    const primaryLanUrl = serverState.lanUrls[0] || serverState.localUrl || window.location.origin;
+
+    if (els.startServerBadge) {
+      els.startServerBadge.classList.toggle("hidden", !serverState.connected);
+    }
+    if (els.startServerBox) {
+      els.startServerBox.classList.toggle("hidden", !serverState.connected);
+    }
+    if (els.startLanUrlCode) {
+      els.startLanUrlCode.textContent = primaryLanUrl;
+    }
+    if (els.quickSyncBtn) {
+      els.quickSyncBtn.disabled = serverState.isSyncing;
+      els.quickSyncBtn.textContent = serverState.isSyncing ? "동기화 중..." : "PC ↔ 폰 지금 동기화";
+    }
+    if (els.quickSyncStatus) {
+      els.quickSyncStatus.textContent = formatSyncTimeLabel(serverState.lastSyncedAt);
+    }
+
+    if (els.serverSyncBadge) {
+      els.serverSyncBadge.textContent = serverState.connected ? "로컬 서버 연결됨" : "단독 저장 모드";
+      els.serverSyncBadge.className = serverState.connected ? "badge-sage" : "badge-soft";
+    }
+    if (els.serverSyncControls) {
+      els.serverSyncControls.classList.toggle("hidden", !serverState.connected);
+    }
+    if (els.serverSyncHelpText) {
+      els.serverSyncHelpText.classList.toggle("hidden", serverState.connected);
+    }
+    if (els.settingsLanUrlCode) {
+      els.settingsLanUrlCode.textContent = primaryLanUrl;
+    }
+    if (els.serverSyncNowBtn) {
+      els.serverSyncNowBtn.disabled = serverState.isSyncing;
+      els.serverSyncNowBtn.textContent = serverState.isSyncing ? "동기화 중..." : "지금 동기화하기";
+    }
+    if (els.serverLastSyncText) {
+      els.serverLastSyncText.textContent = formatSyncTimeLabel(serverState.lastSyncedAt);
+    }
+    if (els.prefAutoServerSync) {
+      els.prefAutoServerSync.checked = state.prefs.autoServerSync;
+    }
+
+    updateStartConnectCardVisibility();
+  }
+
+  async function copyLanUrl() {
+    const targetUrl = serverState.lanUrls[0] || serverState.localUrl || window.location.origin;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(targetUrl);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = targetUrl;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast(`접속 주소를 복사했어요: ${targetUrl}`);
+    } catch (err) {
+      showToast(`주소: ${targetUrl}`);
+    }
+  }
+
+  async function syncWithServer({ mode = "merge", silent = false } = {}) {
+    if (!serverState.connected) {
+      if (!silent) showToast("로컬 서버에 연결되지 않아 기기에만 저장돼요.");
+      return false;
+    }
+    if (serverState.isSyncing) return false;
+
+    serverState.isSyncing = true;
+    renderServerSyncUI();
+
+    try {
+      if (mode === "merge") {
+        const getRes = await fetch("./api/data", { cache: "no-store" });
+        if (!getRes.ok) throw new Error(`HTTP ${getRes.status}`);
+        const remoteData = await getRes.json();
+        if (remoteData && remoteData.ok !== false) {
+          mergeServerRecords(remoteData.kicks, remoteData.sessions, remoteData.contractions, remoteData.userProfile);
+          saveMainData({ skipAutoSync: true });
+        }
+      }
+
+      const postRes = await fetch("./api/data", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          version: 2,
+          userProfile: state.userProfile,
+          kicks: state.kicks,
+          sessions: state.sessions,
+          contractions: state.contractions,
+        }),
+      });
+      if (!postRes.ok) throw new Error(`HTTP ${postRes.status}`);
+      const postJson = await postRes.json();
+      if (!postJson || postJson.ok === false) {
+        throw new Error("Offline or server rejected sync");
+      }
+
+      serverState.lastSyncedAt = postJson.updatedAt || new Date().toISOString();
+      renderAll();
+      if (!silent) {
+        showToast(`동기화 완료! (태동 ${state.kicks.length}건, 10회 측정 ${state.sessions.length}건)`);
+      }
+      return true;
+    } catch (err) {
+      if (!silent) {
+        showToast("서버 동기화에 실패했어요. 오프라인 저장은 유지됩니다.");
+      }
+      return false;
+    } finally {
+      serverState.isSyncing = false;
+      renderServerSyncUI();
+    }
+  }
+
+  async function probeLocalServer() {
+    const proto = window.location.protocol;
+    const host = (window.location.hostname || "").toLowerCase();
+    const isGitHubPages = host === "github.io" || host.endsWith(".github.io");
+    if ((proto !== "http:" && proto !== "https:") || isGitHubPages) {
+      serverState.connected = false;
+      renderServerSyncUI();
+      return;
+    }
+
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 1800) : null;
+
+    try {
+      const res = await fetch("./api/info", {
+        cache: "no-store",
+        signal: controller ? controller.signal : undefined,
+      });
+      if (!res.ok) {
+        serverState.connected = false;
+        renderServerSyncUI();
+        return;
+      }
+      const info = await res.json();
+      if (!info || info.ok !== true) {
+        serverState.connected = false;
+        renderServerSyncUI();
+        return;
+      }
+
+      serverState.connected = true;
+      serverState.lanUrls = Array.isArray(info.lanUrls) ? info.lanUrls : [];
+      serverState.localUrl = info.localUrl || window.location.origin;
+      serverState.lastSyncedAt = info.updatedAt || null;
+
+      if (state.kicks.length === 0 && state.sessions.length === 0 && info.hasSyncData) {
+        const dataRes = await fetch("./api/data", { cache: "no-store" });
+        if (dataRes.ok) {
+          const remote = await dataRes.json();
+          if (remote && remote.ok) {
+            mergeServerRecords(remote.kicks, remote.sessions, remote.contractions, remote.userProfile);
+            if (state.kicks.length > 0 || state.sessions.length > 0) {
+              saveMainData({ skipAutoSync: true });
+              renderAll();
+              if (!isWidgetMode) {
+                showToast("로컬 서버에 저장된 기록을 불러왔어요.");
+              }
+            }
+          }
+        }
+      }
+
+      renderServerSyncUI();
+    } catch (err) {
+      serverState.connected = false;
+      renderServerSyncUI();
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
+  function init() {
+    state.appWatchDateKey = getLocalDateKey();
+    state.appWatchStartedMs = Date.now();
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        syncChannel = new BroadcastChannel(CHANNEL_NAME);
+        syncChannel.addEventListener("message", (e) => {
+          if (e.data && e.data.senderId !== INSTANCE_ID) {
+            loadState();
+            syncTimerLoop();
+            syncContractionTimerLoop();
+            renderAll();
+          }
+        });
+      } catch (err) {
+        syncChannel = null;
+      }
+    }
+
+    cacheDom();
+    loadState();
+    pullFromAndroidBridge({ isInit: true, showToastOnNew: true });
+    bindEvents();
+    syncTimerLoop();
+    syncContractionTimerLoop();
+    renderAll();
+
+    // 첫 방문 시 온보딩/면책 고지 모달 노출 (위젯 모드 제외)
+    if (!isWidgetMode && !state.userProfile.onboardingDone && !state.userProfile.edd) {
+      openOnboardingModal();
+    }
+
+    if (typeof window !== "undefined") {
+      window.__androidBridge = {
+        onNativeDataUpdated() {
+          loadState();
+          const changed = pullFromAndroidBridge({ isInit: false, showToastOnNew: true });
+          if (!changed) {
+            renderAll();
+          }
+        },
+        onNotificationPermissionChanged() {
+          updateNotificationSettingsUI();
+        },
+        handleBackPress() {
+          if (els.twoHourAlertModal && !els.twoHourAlertModal.classList.contains("hidden")) {
+            closeTwoHourAlertModal();
+            return true;
+          }
+          if (els.onboardingModal && !els.onboardingModal.classList.contains("hidden")) {
+            closeOnboardingModal(true);
+            return true;
+          }
+          if (els.confirmModal && !els.confirmModal.classList.contains("hidden")) {
+            closeModal();
+            return true;
+          }
+          if (!isWidgetMode && state.activeTab !== "tab-record") {
+            switchTab("tab-record");
+            return true;
+          }
+          return false;
+        },
+      };
+    }
+
+    registerServiceWorker();
+    probeLocalServer();
+
+    relativeTimeIntervalId = setInterval(() => {
+      updateElapsedAndAlertUI();
+    }, 15000);
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
