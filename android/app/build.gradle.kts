@@ -44,6 +44,8 @@ val syncWebAssets by tasks.registering(Sync::class) {
     from(rootDir.parentFile) {
         include(
             "index.html",
+            "privacy.html",
+            "terms.html",
             "styles.css",
             "app.js",
             "icon-192.png",

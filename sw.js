@@ -1,10 +1,12 @@
-const CACHE_NAME = "fetal-movement-tracker-v4";
+const CACHE_NAME = "fetal-movement-tracker-v5";
 const API_PATH_PREFIX = new URL("./api/", self.location.href).pathname;
 
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./index.html?widget=1",
+  "./privacy.html",
+  "./terms.html",
   "./styles.css",
   "./app.js",
   "./manifest.json",
