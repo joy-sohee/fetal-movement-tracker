@@ -85,6 +85,7 @@
   let contractionIntervalId = null;
   let relativeTimeIntervalId = null;
   let toastTimeoutId = null;
+  let toastActionHandler = null;
   let modalConfirmHandler = null;
   let modalAltHandler = null;
   let syncChannel = null;
@@ -94,6 +95,14 @@
   let deferredInstallPrompt = null;
   let isStandaloneApp = false;
   let isIosDevice = false;
+  let screenWakeLockSentinel = null;
+  let editingKickId = null;
+  let editKickSelectedFeeling = "톡톡";
+  let editKickSelectedType = "kick";
+  let editKickSelectedIntensity = "보통";
+  let editKickSelectedTags = [];
+  let lastDeletedKickSnapshot = null;
+  let lastDeletedContractionsSnapshot = null;
 
   // DOM 캐시
   const els = {};
@@ -131,6 +140,10 @@
     els.lastMovementTime = document.getElementById("lastMovementTime");
     els.lastMovementRelative = document.getElementById("lastMovementRelative");
 
+    els.quickDetailsSummary = document.getElementById("quickDetailsSummary");
+    els.quickDetailsToggleBtn = document.getElementById("quickDetailsToggleBtn");
+    els.quickDetailsToggleText = document.getElementById("quickDetailsToggleText");
+    els.quickDetailsDrawer = document.getElementById("quickDetailsDrawer");
     els.feelingChips = document.getElementById("feelingChips");
     els.intensityChips = document.getElementById("intensityChips");
     els.symptomTagChips = document.getElementById("symptomTagChips");
@@ -174,12 +187,19 @@
     els.sessionUndoKickBtn = document.getElementById("sessionUndoKickBtn");
     els.sessionResetBtn = document.getElementById("sessionResetBtn");
     els.syncSessionToDaily = document.getElementById("syncSessionToDaily");
+    els.sessionWakeLockPill = document.getElementById("sessionWakeLockPill");
     els.sessionHistoryCount = document.getElementById("sessionHistoryCount");
     els.sessionHistoryList = document.getElementById("sessionHistoryList");
     els.sessionHistoryEmpty = document.getElementById("sessionHistoryEmpty");
 
     // 배뭉침·진통 타이머
     els.contractionStatusBadge = document.getElementById("contractionStatusBadge");
+    els.contractionPatternAlert = document.getElementById("contractionPatternAlert");
+    els.contractionPatternStats = document.getElementById("contractionPatternStats");
+    els.contractionPatternDesc = document.getElementById("contractionPatternDesc");
+    els.contractionPatternActions = document.getElementById("contractionPatternActions");
+    els.contractionCallHospitalBtn = document.getElementById("contractionCallHospitalBtn");
+    els.contractionSetPhoneBtn = document.getElementById("contractionSetPhoneBtn");
     els.contractionTimerLabel = document.getElementById("contractionTimerLabel");
     els.contractionTimerDisplay = document.getElementById("contractionTimerDisplay");
     els.contractionLastInterval = document.getElementById("contractionLastInterval");
@@ -285,16 +305,31 @@
       undoBtn: document.getElementById("standaloneUndoBtn"),
     };
 
-    // 온보딩 & 2시간 안내 모달
+    // 온보딩 & 2시간 안내 & 수정 모달
     els.onboardingModal = document.getElementById("onboardingModal");
     els.onbEddInput = document.getElementById("onbEddInput");
     els.onbWeekPreview = document.getElementById("onbWeekPreview");
+    els.onbOptionalToggleBtn = document.getElementById("onbOptionalToggleBtn");
+    els.onbOptionalToggleText = document.getElementById("onbOptionalToggleText");
+    els.onbOptionalFields = document.getElementById("onbOptionalFields");
     els.onbBabyNicknameInput = document.getElementById("onbBabyNicknameInput");
     els.onbHospitalPhoneInput = document.getElementById("onbHospitalPhoneInput");
     els.onbSleepStart = document.getElementById("onbSleepStart");
     els.onbSleepEnd = document.getElementById("onbSleepEnd");
     els.onbSkipBtn = document.getElementById("onbSkipBtn");
     els.onbSaveBtn = document.getElementById("onbSaveBtn");
+
+    els.editKickModal = document.getElementById("editKickModal");
+    els.editKickModalTitle = document.getElementById("editKickModalTitle");
+    els.editKickTimeInput = document.getElementById("editKickTimeInput");
+    els.editKickFeelingGroup = document.getElementById("editKickFeelingGroup");
+    els.editKickFeelingChips = document.getElementById("editKickFeelingChips");
+    els.editKickIntensityGroup = document.getElementById("editKickIntensityGroup");
+    els.editKickIntensityChips = document.getElementById("editKickIntensityChips");
+    els.editKickTagChips = document.getElementById("editKickTagChips");
+    els.editKickMemoInput = document.getElementById("editKickMemoInput");
+    els.editKickCancelBtn = document.getElementById("editKickCancelBtn");
+    els.editKickSaveBtn = document.getElementById("editKickSaveBtn");
 
     els.twoHourAlertModal = document.getElementById("twoHourAlertModal");
     els.twoHourModalMessage = document.getElementById("twoHourModalMessage");
@@ -320,6 +355,8 @@
     els.modalMessage = document.getElementById("modalMessage");
     els.modalActions = document.getElementById("modalActions");
     els.toastBanner = document.getElementById("toastBanner");
+    els.toastText = document.getElementById("toastText");
+    els.toastActionBtn = document.getElementById("toastActionBtn");
   }
 
   // 유틸리티
@@ -544,14 +581,37 @@
     return Math.max(0, rawElapsed - sleepOverlapMs);
   }
 
-  function showToast(message) {
+  function hideToast() {
     if (!els.toastBanner) return;
-    els.toastBanner.textContent = message;
+    els.toastBanner.classList.add("hidden");
+    els.toastBanner.classList.remove("has-action");
+    toastActionHandler = null;
+    if (els.toastActionBtn) {
+      els.toastActionBtn.classList.add("hidden");
+    }
+  }
+
+  function showToast(message, { actionLabel = null, onAction = null, duration = 2800 } = {}) {
+    if (!els.toastBanner) return;
+    if (els.toastText) {
+      els.toastText.textContent = message;
+    } else {
+      els.toastBanner.textContent = message;
+    }
+    toastActionHandler = typeof onAction === "function" ? onAction : null;
+    const hasAction = Boolean(actionLabel && toastActionHandler && els.toastActionBtn);
+    els.toastBanner.classList.toggle("has-action", hasAction);
+    if (els.toastActionBtn) {
+      if (hasAction) {
+        els.toastActionBtn.textContent = actionLabel;
+        els.toastActionBtn.classList.remove("hidden");
+      } else {
+        els.toastActionBtn.classList.add("hidden");
+      }
+    }
     els.toastBanner.classList.remove("hidden");
     clearTimeout(toastTimeoutId);
-    toastTimeoutId = setTimeout(() => {
-      els.toastBanner.classList.add("hidden");
-    }, 2800);
+    toastTimeoutId = setTimeout(hideToast, hasAction ? Math.max(duration, 5500) : duration);
   }
 
   function broadcastSync(reason = "update") {
@@ -1112,8 +1172,40 @@
     setTimeout(() => floatEl.remove(), 900);
   }
 
-  // 연타(다다닥 움직임) 쿨다운 처리
-  function tryCoalesceBurstKick(nowMs = Date.now()) {
+  function formatFeelingLabel(feeling, type) {
+    if (feeling === "쿵") return "쿵!";
+    if (type === "roll" || feeling === "꾸물") return "꾸물·밀기";
+    return feeling || "톡톡";
+  }
+
+  function updateQuickDetailsSummary() {
+    if (!els.quickDetailsSummary) return;
+    const parts = [
+      formatFeelingLabel(state.selectedFeeling, state.selectedType),
+      state.selectedIntensity || "보통",
+    ];
+    if (state.selectedTags.length > 0) {
+      parts.push(state.selectedTags.join(" "));
+    }
+    if (els.quickMemoInput && els.quickMemoInput.value.trim()) {
+      parts.push("메모");
+    }
+    els.quickDetailsSummary.textContent = parts.join(" · ");
+  }
+
+  function setQuickDetailsExpanded(expanded) {
+    if (!els.quickDetailsDrawer || !els.quickDetailsToggleBtn) return;
+    const isExpanded = Boolean(expanded);
+    els.quickDetailsDrawer.classList.toggle("hidden", !isExpanded);
+    els.quickDetailsToggleBtn.setAttribute("aria-expanded", String(isExpanded));
+    els.quickDetailsToggleBtn.classList.toggle("is-expanded", isExpanded);
+    if (els.quickDetailsToggleText) {
+      els.quickDetailsToggleText.textContent = isExpanded ? "세부 기록 접기" : "세부 기록 펼치기";
+    }
+  }
+
+  // 연타(다다닥 움직임) 쿨다운 처리 (메모·태그 병합 지원)
+  function tryCoalesceBurstKick(nowMs = Date.now(), { tags = [], memo = "" } = {}) {
     const debounceSec = Number(state.prefs.burstDebounceSec) || 0;
     if (debounceSec <= 0) return null;
     const validToday = getTodayValidKicks();
@@ -1122,6 +1214,26 @@
     const latestMs = new Date(latest.timestamp).getTime();
     if (nowMs - latestMs <= debounceSec * 1000) {
       latest.burstCount = (Number(latest.burstCount) || 1) + 1;
+      if (Array.isArray(tags) && tags.length > 0) {
+        const mergedTags = Array.isArray(latest.tags) ? [...latest.tags] : [];
+        tags.forEach((tag) => {
+          if (tag && !mergedTags.includes(tag) && mergedTags.length < 8) {
+            mergedTags.push(tag);
+          }
+        });
+        latest.tags = mergedTags;
+      }
+      const trimmedMemo = typeof memo === "string" ? memo.trim() : "";
+      if (trimmedMemo) {
+        if (!latest.memo) {
+          latest.memo = trimmedMemo.slice(0, 120);
+        } else {
+          const parts = latest.memo.split(" / ").map((p) => p.trim()).filter(Boolean);
+          if (!parts.includes(trimmedMemo)) {
+            latest.memo = `${latest.memo} / ${trimmedMemo}`.slice(0, 120);
+          }
+        }
+      }
       saveMainData();
       return latest;
     }
@@ -1158,12 +1270,18 @@
     if (els.symptomTagChips) {
       els.symptomTagChips.querySelectorAll(".tag-chip").forEach((c) => c.classList.remove("active"));
     }
+    updateQuickDetailsSummary();
   }
 
   function handleQuickKickRecord() {
     const nowMs = Date.now();
-    const coalesced = tryCoalesceBurstKick(nowMs);
+    const memo = els.quickMemoInput.value.trim();
+    const tags = [...state.selectedTags];
+    const coalesced = tryCoalesceBurstKick(nowMs, { tags, memo });
     if (coalesced) {
+      if (memo || tags.length > 0) {
+        clearQuickInputs();
+      }
       triggerKickFeedback();
       state.lastAddedKickId = coalesced.id;
       els.undoText.textContent = `연속 움직임 ${coalesced.burstCount}회 · 1회 에피소드로 묶여 기록됨`;
@@ -1173,12 +1291,11 @@
       return;
     }
 
-    const memo = els.quickMemoInput.value.trim();
     const created = addKickRecord({
       type: state.selectedType || "kick",
       feeling: state.selectedFeeling,
       intensity: state.selectedIntensity,
-      tags: state.selectedTags,
+      tags,
       memo,
       source: "manual",
     });
@@ -1267,12 +1384,33 @@
     renderAll();
   }
 
+  function undoBurstOrDeleteKick(kickId) {
+    if (!kickId) return { found: false, deleted: false, kick: null };
+    const idx = state.kicks.findIndex((k) => k.id === kickId);
+    if (idx === -1) return { found: false, deleted: false, kick: null };
+    const target = state.kicks[idx];
+    const currentBurst = Math.max(1, Number(target.burstCount) || 1);
+    if (currentBurst > 1) {
+      target.burstCount = currentBurst - 1;
+      saveMainData({ syncMode: "replace" });
+      return { found: true, deleted: false, kick: target };
+    }
+    state.kicks.splice(idx, 1);
+    saveMainData({ syncMode: "replace" });
+    return { found: true, deleted: true, kick: target };
+  }
+
   function handleWidgetUndoKick() {
     if (!state.widgetLastAddedKickId) return;
-    const idx = state.kicks.findIndex((k) => k.id === state.widgetLastAddedKickId);
-    if (idx !== -1) {
-      state.kicks.splice(idx, 1);
-      saveMainData({ syncMode: "replace" });
+    const res = undoBurstOrDeleteKick(state.widgetLastAddedKickId);
+    if (res.found && !res.deleted) {
+      if (state.lastAddedKickId === state.widgetLastAddedKickId && els.undoText) {
+        els.undoText.textContent = res.kick.burstCount > 1
+          ? `연속 움직임 ${res.kick.burstCount}회 · 1회 에피소드로 묶여 기록됨`
+          : `${formatKoreanTime(res.kick.timestamp)} · ${res.kick.feeling}(${res.kick.intensity}) (1회 유지)`;
+      }
+      renderAll();
+      return;
     }
     if (state.lastAddedKickId === state.widgetLastAddedKickId) {
       state.lastAddedKickId = null;
@@ -1284,11 +1422,23 @@
 
   function handleUndoLastKick() {
     if (!state.lastAddedKickId) return;
-    const idx = state.kicks.findIndex((k) => k.id === state.lastAddedKickId);
-    if (idx !== -1) {
-      state.kicks.splice(idx, 1);
-      saveMainData({ syncMode: "replace" });
-      showToast("방금 기록을 취소했어요.");
+    const res = undoBurstOrDeleteKick(state.lastAddedKickId);
+    if (res.found && !res.deleted) {
+      const k = res.kick;
+      if (els.undoText) {
+        els.undoText.textContent = k.burstCount > 1
+          ? `연속 움직임 ${k.burstCount}회 · 1회 에피소드로 묶여 기록됨`
+          : `${formatKoreanTime(k.timestamp)} · ${k.feeling}(${k.intensity}) (1회 유지)`;
+      }
+      showToast(`직전 연속 입력을 취소했어요. (현재 ${k.burstCount}회)`);
+      renderAll();
+      return;
+    }
+    if (res.deleted) {
+      showToast("방금 기록을 삭제했어요.");
+    }
+    if (state.widgetLastAddedKickId === state.lastAddedKickId) {
+      state.widgetLastAddedKickId = null;
     }
     state.lastAddedKickId = null;
     els.undoBar.classList.add("hidden");
@@ -1298,14 +1448,188 @@
   function deleteKickById(id) {
     const idx = state.kicks.findIndex((k) => k.id === id);
     if (idx === -1) return;
+    const removed = state.kicks[idx];
+    lastDeletedKickSnapshot = {
+      kick: { ...removed, tags: Array.isArray(removed.tags) ? [...removed.tags] : [] },
+      index: idx,
+    };
     state.kicks.splice(idx, 1);
     if (state.lastAddedKickId === id) {
       state.lastAddedKickId = null;
       els.undoBar.classList.add("hidden");
     }
+    if (state.widgetLastAddedKickId === id) {
+      state.widgetLastAddedKickId = null;
+    }
     saveMainData({ syncMode: "replace" });
-    showToast("선택한 기록을 삭제했어요.");
     renderAll();
+    showToast("선택한 기록을 삭제했어요.", {
+      actionLabel: "실행 취소",
+      duration: 5500,
+      onAction: () => {
+        if (!lastDeletedKickSnapshot) return;
+        const snap = lastDeletedKickSnapshot;
+        lastDeletedKickSnapshot = null;
+        if (!state.kicks.some((k) => k.id === snap.kick.id)) {
+          const insertIdx = Math.min(snap.index, state.kicks.length);
+          state.kicks.splice(insertIdx, 0, snap.kick);
+          saveMainData({ syncMode: "replace" });
+          renderAll();
+          showToast("삭제한 기록을 복원했어요.");
+        }
+      },
+    });
+  }
+
+  function toLocalDatetimeInputValue(isoString) {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function openEditKickModal(kickId) {
+    if (!els.editKickModal || isWidgetMode) return;
+    const kick = state.kicks.find((k) => k.id === kickId);
+    if (!kick) return;
+    editingKickId = kick.id;
+    const isHiccup = kick.type === "hiccup";
+
+    if (els.editKickModalTitle) {
+      els.editKickModalTitle.textContent = isHiccup ? "딸꾹질 기록 수정" : "태동 기록 수정";
+    }
+    if (els.editKickTimeInput) {
+      els.editKickTimeInput.value = toLocalDatetimeInputValue(kick.timestamp);
+      els.editKickTimeInput.max = toLocalDatetimeInputValue(new Date().toISOString());
+    }
+
+    if (els.editKickFeelingGroup) els.editKickFeelingGroup.classList.toggle("hidden", isHiccup);
+    if (els.editKickIntensityGroup) els.editKickIntensityGroup.classList.toggle("hidden", isHiccup);
+
+    editKickSelectedType = kick.type || "kick";
+    editKickSelectedFeeling = kick.feeling || "톡톡";
+    editKickSelectedIntensity = kick.intensity || "보통";
+    editKickSelectedTags = Array.isArray(kick.tags) ? [...kick.tags] : [];
+
+    if (els.editKickFeelingChips) {
+      els.editKickFeelingChips.querySelectorAll(".chip").forEach((c) => {
+        const match = c.dataset.feeling === editKickSelectedFeeling;
+        c.classList.toggle("active", match);
+      });
+    }
+    if (els.editKickIntensityChips) {
+      els.editKickIntensityChips.querySelectorAll(".chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.intensity === editKickSelectedIntensity);
+      });
+    }
+    if (els.editKickTagChips) {
+      els.editKickTagChips.querySelectorAll(".tag-chip").forEach((c) => {
+        c.classList.toggle("active", editKickSelectedTags.includes(c.dataset.tag));
+      });
+    }
+    if (els.editKickMemoInput) {
+      els.editKickMemoInput.value = kick.memo || "";
+    }
+
+    els.editKickModal.classList.remove("hidden");
+  }
+
+  function closeEditKickModal() {
+    if (els.editKickModal) els.editKickModal.classList.add("hidden");
+    editingKickId = null;
+  }
+
+  function saveEditKickModal() {
+    if (!editingKickId) return;
+    const kick = state.kicks.find((k) => k.id === editingKickId);
+    if (!kick) {
+      closeEditKickModal();
+      return;
+    }
+
+    const rawTime = els.editKickTimeInput ? els.editKickTimeInput.value : "";
+    const parsedDate = new Date(rawTime);
+    if (!rawTime || Number.isNaN(parsedDate.getTime())) {
+      showToast("올바른 기록 시각을 입력해 주세요.");
+      return;
+    }
+    if (parsedDate.getTime() > Date.now() + 60 * 1000) {
+      showToast("미래 시각으로는 수정할 수 없어요.");
+      return;
+    }
+
+    const ga = calculateGestationalAge(state.userProfile.edd, parsedDate);
+    kick.timestamp = parsedDate.toISOString();
+    kick.dateKey = getLocalDateKey(parsedDate);
+    kick.gestationalWeek = ga ? ga.weeks : null;
+    kick.gestationalDay = ga ? ga.days : null;
+
+    if (kick.type !== "hiccup") {
+      kick.type = editKickSelectedType === "roll" ? "roll" : "kick";
+      kick.feeling = editKickSelectedFeeling || "톡톡";
+      kick.intensity = editKickSelectedIntensity || "보통";
+    }
+    kick.tags = [...editKickSelectedTags];
+    kick.memo = els.editKickMemoInput ? els.editKickMemoInput.value.trim().slice(0, 120) : "";
+
+    saveMainData({ syncMode: "replace" });
+    closeEditKickModal();
+    renderAll();
+    showToast("태동 기록을 수정했어요.");
+  }
+
+  // 10회 집중 측정 Wake Lock (웹 Wake Lock API + Android WebView FLAG_KEEP_SCREEN_ON)
+  function updateSessionWakeLockUI() {
+    if (!els.sessionWakeLockPill) return;
+    const isRunning = state.activeSession.status === "running" && !document.hidden;
+    els.sessionWakeLockPill.classList.toggle("hidden", !isRunning);
+  }
+
+  async function syncSessionWakeLock() {
+    const shouldKeepAwake = !isWidgetMode && state.activeSession.status === "running" && !document.hidden;
+    updateSessionWakeLockUI();
+
+    const bridge = getAndroidBridge();
+    if (bridge && typeof bridge.setKeepScreenOn === "function") {
+      try {
+        bridge.setKeepScreenOn(shouldKeepAwake);
+      } catch (err) {
+        console.warn("Android WakeLock 연동 오류:", err);
+      }
+    }
+
+    if (typeof navigator === "undefined" || !navigator.wakeLock || typeof navigator.wakeLock.request !== "function") {
+      return;
+    }
+
+    if (shouldKeepAwake) {
+      if (!screenWakeLockSentinel || screenWakeLockSentinel.released) {
+        try {
+          const sentinel = await navigator.wakeLock.request("screen");
+          if (state.activeSession.status !== "running" || document.hidden) {
+            sentinel.release().catch(() => {});
+            return;
+          }
+          screenWakeLockSentinel = sentinel;
+          sentinel.addEventListener("release", () => {
+            if (screenWakeLockSentinel === sentinel) {
+              screenWakeLockSentinel = null;
+            }
+            updateSessionWakeLockUI();
+          });
+        } catch (err) {
+          // 배터리 절약 모드·미지원 환경 등에서 조용히 폴백
+        }
+      }
+    } else if (screenWakeLockSentinel) {
+      const sentinel = screenWakeLockSentinel;
+      screenWakeLockSentinel = null;
+      try {
+        await sentinel.release();
+      } catch (err) {
+        // 이미 해제된 경우 무시
+      }
+    }
   }
 
   // 10회 집중 측정 로직 (1시간/2시간 단계 알림 포함)
@@ -1317,6 +1641,7 @@
         updateSessionTimerUI();
       }, 250);
     }
+    syncSessionWakeLock();
   }
 
   function upsertSessionRecord(record) {
@@ -1601,6 +1926,87 @@
     showToast(`배뭉침 ${formatDurationKorean(durationSec)} 기록되었어요.`);
   }
 
+  function recalculateContractionIntervals(list) {
+    if (!Array.isArray(list)) return;
+    list.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+    for (let i = 0; i < list.length; i++) {
+      if (i + 1 >= list.length) {
+        list[i].intervalSec = null;
+        continue;
+      }
+      const curMs = new Date(list[i].startTime).getTime();
+      const prevMs = new Date(list[i + 1].startTime).getTime();
+      const diffSec = Math.round((curMs - prevMs) / 1000);
+      list[i].intervalSec = diffSec > 0 && diffSec <= 6 * 3600 ? diffSec : null;
+    }
+  }
+
+  function deleteContractionById(id) {
+    const idx = state.contractions.findIndex((c) => c.id === id);
+    if (idx === -1) return;
+    lastDeletedContractionsSnapshot = state.contractions.map((c) => ({ ...c }));
+    state.contractions.splice(idx, 1);
+    recalculateContractionIntervals(state.contractions);
+    saveMainData({ syncMode: "replace" });
+    renderContractionUI();
+    renderBriefingReport();
+    showToast("선택한 배뭉침 기록을 삭제했어요.", {
+      actionLabel: "실행 취소",
+      duration: 5500,
+      onAction: () => {
+        if (!lastDeletedContractionsSnapshot) return;
+        state.contractions = lastDeletedContractionsSnapshot;
+        lastDeletedContractionsSnapshot = null;
+        saveMainData({ syncMode: "replace" });
+        renderContractionUI();
+        renderBriefingReport();
+        showToast("삭제한 배뭉침 기록을 복원했어요.");
+      },
+    });
+  }
+
+  function evaluateContraction511Pattern() {
+    const nowMs = Date.now();
+    const recent2h = [...state.contractions]
+      .filter((c) => {
+        const t = new Date(c.startTime).getTime();
+        return Number.isFinite(t) && t >= nowMs - TWO_HOURS_MS && t <= nowMs + 60 * 1000;
+      })
+      .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+
+    if (recent2h.length < 3) {
+      return { isNear511: false };
+    }
+
+    const recent1h = recent2h.filter((c) => new Date(c.startTime).getTime() >= nowMs - ONE_HOUR_MS);
+    const windowList = recent1h.length >= 3 ? recent1h.slice(0, 8) : recent2h.slice(0, 6);
+
+    const intervals = [];
+    for (let i = 0; i < windowList.length - 1; i++) {
+      const curMs = new Date(windowList[i].startTime).getTime();
+      const prevMs = new Date(windowList[i + 1].startTime).getTime();
+      const diffSec = Math.round((curMs - prevMs) / 1000);
+      if (diffSec > 0 && diffSec <= 6 * 3600) {
+        intervals.push(diffSec);
+      }
+    }
+
+    if (intervals.length < 2) {
+      return { isNear511: false };
+    }
+
+    const avgIntervalSec = intervals.reduce((acc, v) => acc + v, 0) / intervals.length;
+    const avgDurationSec = windowList.reduce((acc, c) => acc + (Number(c.durationSec) || 0), 0) / windowList.length;
+    const isNear511 = avgIntervalSec <= 360 && avgDurationSec >= 45;
+
+    return {
+      isNear511,
+      count: windowList.length,
+      avgIntervalMin: (avgIntervalSec / 60).toFixed(1),
+      avgDurationSec: Math.round(avgDurationSec),
+    };
+  }
+
   function handleClearContractions() {
     openModal({
       title: "배뭉침·진통 기록 비우기",
@@ -1668,7 +2074,9 @@
   function renderHeaderUI(status) {
     const baby = getBabyDisplayName();
     if (els.headerAppTitle) {
-      els.headerAppTitle.textContent = state.userProfile.babyNickname ? `${baby} 태동 기록` : "아기 태동 기록";
+      els.headerAppTitle.textContent = state.userProfile.babyNickname
+        ? `${baby} · 꼬물꼬물 태동 기록`
+        : "꼬물꼬물 태동 기록";
     }
     if (els.headerStageBtn) {
       els.headerStageBtn.textContent = status.stage.shortLabel;
@@ -1704,7 +2112,7 @@
 
     if (status.stage.key === "unset") {
       els.stageBannerTitle.textContent = "임신 주수를 설정해 맞춤 가이드를 받아보세요";
-      els.stageBannerDesc.textContent = "출산예정일(EDD)을 입력하면 주수별 태동 특징(16~23주/24~27주/28~35주/36주+)에 맞춰\n모드와 알림 강도가 자동 조절돼요.";
+      els.stageBannerDesc.textContent = "출산예정일(EDD) 입력 시 주수별 모드·알림이 자동 조절돼요.";
       els.stageBannerActionBtn.textContent = "주수 설정";
       els.stageBannerActionBtn.classList.remove("hidden");
       els.stageBannerActionBtn.onclick = () => openOnboardingModal();
@@ -1713,8 +2121,8 @@
 
     if (status.stage.key === "early") {
       els.stageGuidanceBanner.classList.add("stage-early");
-      els.stageBannerTitle.textContent = "자유 기록 & 다이어리 모드 (불안 알림 비활성화)";
-      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요.\n움직임 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
+      els.stageBannerTitle.textContent = "자유 기록 & 다이어리 모드 (불안 알림 꺼짐)";
+      els.stageBannerDesc.textContent = "아기가 작아 안 느껴지는 날도 흔해요. 움직임 느낌을 편하게 남겨보세요.";
       return;
     }
 
@@ -1722,21 +2130,21 @@
       const golden = computeGoldenTimeInsight(14);
       els.stageBannerTitle.textContent = "패턴 탐색 모드 · 아기 활동 시간 알아가기";
       els.stageBannerDesc.textContent = golden
-        ? `${baby}${subject} 주로 ${golden} 무렵에 활발한 편이에요.\n강제 2시간 알람 대신 부드러운 체크인만 제공해 드려요.`
-        : "아기의 수면 주기(20~40분)가 자리 잡기 시작하는 시기예요.\n편안할 때 기록하며 활발한 시간대를 찾아보세요.";
+        ? `${baby}${subject} 주로 ${golden} 무렵 활발해요. 부드러운 체크인만 제공돼요.`
+        : "수면 주기(20~40분)가 자리 잡는 시기예요. 편할 때 기록해 보세요.";
       return;
     }
 
     if (status.stage.key === "standard") {
       els.stageBannerTitle.textContent = "표준 관리기 · 매일 규칙적인 태동 확인";
-      els.stageBannerDesc.textContent = "의학적으로 매일 규칙적인 10회 집중 측정(2시간 이내)이 권장되는 시기예요.\n활동 시간대 공백 리마인드가 함께 켜져 있어요.";
+      els.stageBannerDesc.textContent = "2시간 내 10회 집중 측정 권장 시기예요. 활동 시간 공백 리마인드가 켜져 있어요.";
       return;
     }
 
     // 36주 ~ 출산 (late)
     els.stageGuidanceBanner.classList.add("stage-late");
     els.stageBannerTitle.textContent = "막달 움직임 안내 · 묵직하게 미는 움직임";
-    els.stageBannerDesc.textContent = "막달에는 차는 느낌보다 묵직하게 미는 움직임(꿈틀거림·밀어내기)이 많아져요.\n횟수 기준은 28주 이후와 동일합니다.";
+    els.stageBannerDesc.textContent = "막달에는 꿈틀·미는 움직임이 늘어나며, 횟수 기준은 28주 이후와 같아요.";
     els.stageBannerActionBtn.textContent = "배뭉침 타이머 ↗";
     els.stageBannerActionBtn.classList.remove("hidden");
     els.stageBannerActionBtn.onclick = () => {
@@ -1874,6 +2282,16 @@
       left.appendChild(dot);
       left.appendChild(info);
 
+      const actions = document.createElement("div");
+      actions.className = "timeline-item-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "icon-edit-btn";
+      editBtn.textContent = "수정";
+      editBtn.setAttribute("aria-label", `${formatKoreanTime(kick.timestamp)} 기록 수정`);
+      editBtn.addEventListener("click", () => openEditKickModal(kick.id));
+
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "icon-delete-btn";
@@ -1881,8 +2299,11 @@
       delBtn.setAttribute("aria-label", `${formatKoreanTime(kick.timestamp)} 기록 삭제`);
       delBtn.addEventListener("click", () => deleteKickById(kick.id));
 
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+
       li.appendChild(left);
-      li.appendChild(delBtn);
+      li.appendChild(actions);
       fragment.appendChild(li);
     });
 
@@ -2041,6 +2462,33 @@
       els.contractionAvgInterval.textContent = "-";
     }
 
+    const pattern = evaluateContraction511Pattern();
+    if (els.contractionPatternAlert) {
+      els.contractionPatternAlert.classList.toggle("hidden", !pattern.isNear511);
+      if (pattern.isNear511) {
+        if (els.contractionPatternStats) {
+          els.contractionPatternStats.textContent = `최근 ${pattern.count}회 · 평균 간격 ${pattern.avgIntervalMin}분 · 지속 ${pattern.avgDurationSec}초`;
+        }
+        if (els.contractionPatternDesc) {
+          els.contractionPatternDesc.textContent =
+            `최근 ${pattern.count}회 수축의 평균 간격이 약 ${pattern.avgIntervalMin}분, 평균 지속시간이 ${pattern.avgDurationSec}초로 ` +
+            `5-1-1 참고 기준(5분 간격·1분 안팎 지속·1시간 이상)에 근접했어요. 다니시는 산부인과(분만 병원)에 전화해 현재 수치를 알리고 내원 여부를 확인해 보세요.`;
+        }
+        const telHref = sanitizeTelHref(state.userProfile.hospitalPhone);
+        if (els.contractionPatternActions && els.contractionCallHospitalBtn && els.contractionSetPhoneBtn) {
+          els.contractionPatternActions.classList.remove("hidden");
+          if (telHref) {
+            els.contractionCallHospitalBtn.href = telHref;
+            els.contractionCallHospitalBtn.classList.remove("hidden");
+            els.contractionSetPhoneBtn.classList.add("hidden");
+          } else {
+            els.contractionCallHospitalBtn.classList.add("hidden");
+            els.contractionSetPhoneBtn.classList.remove("hidden");
+          }
+        }
+      }
+    }
+
     els.clearContractionsBtn.classList.toggle("hidden", state.contractions.length === 0);
     els.contractionHistoryList.innerHTML = "";
     if (state.contractions.length === 0) {
@@ -2067,7 +2515,16 @@
 
       main.appendChild(title);
       main.appendChild(meta);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "icon-delete-btn";
+      delBtn.textContent = "삭제";
+      delBtn.setAttribute("aria-label", `${formatKoreanDateTimeShort(c.startTime)} 배뭉침 기록 삭제`);
+      delBtn.addEventListener("click", () => deleteContractionById(c.id));
+
       li.appendChild(main);
+      li.appendChild(delBtn);
       frag.appendChild(li);
     });
     els.contractionHistoryList.appendChild(frag);
@@ -2640,7 +3097,7 @@
 
   function renderFloatingWidget(status) {
     if (!els.floatingQuickWidget || !els.appShell) return;
-    const enabled = !isWidgetMode && state.prefs.floatingWidgetEnabled;
+    const enabled = !isWidgetMode && state.prefs.floatingWidgetEnabled && state.activeTab !== "tab-record";
     els.floatingQuickWidget.classList.toggle("hidden", !enabled);
     els.appShell.classList.toggle("has-floating-widget", enabled);
     if (!enabled) return;
@@ -2811,7 +3268,7 @@
     }
     if (els.widgetSupportHint) {
       if (getAndroidBridge()) {
-        els.widgetSupportHint.textContent = "폰 바탕화면에 '아기 태동 기록' 홈 화면 위젯을 추가해 앱을 열지 않고 바로 기록할 수 있어요.";
+        els.widgetSupportHint.textContent = "폰 바탕화면에 '꼬물꼬물 태동 기록' 홈 화면 위젯을 추가해 앱을 열지 않고 바로 기록할 수 있어요.";
       } else {
         els.widgetSupportHint.textContent = supportsDocumentPip()
           ? "이 브라우저는 '항상 위에 위젯 띄우기(Document PiP)'를 지원해요."
@@ -2867,7 +3324,7 @@
       localStorage.setItem(STORAGE_KEYS.ALERT_NOTIFIED, status.cycleKey);
 
       const baby = getBabyDisplayName();
-      dispatchBrowserNotification(`${baby} 태동 확인 안내`, {
+      dispatchBrowserNotification(`꼬물꼬물 태동 기록 · ${baby} 태동 확인 안내`, {
         body: `${baby}의 최근 태동 기록이 ${status.thresholdHours}시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?`,
         tag: "fetal-movement-inactivity",
       }).catch((err) => {
@@ -3005,6 +3462,14 @@
     modalAltHandler = null;
   }
 
+  function setOnboardingOptionalExpanded(expanded) {
+    if (!els.onbOptionalFields || !els.onbOptionalToggleBtn) return;
+    const isExpanded = Boolean(expanded);
+    els.onbOptionalFields.classList.toggle("hidden", !isExpanded);
+    els.onbOptionalToggleBtn.setAttribute("aria-expanded", String(isExpanded));
+    els.onbOptionalToggleBtn.classList.toggle("is-expanded", isExpanded);
+  }
+
   function openOnboardingModal() {
     if (!els.onboardingModal || isWidgetMode) return;
     const p = state.userProfile;
@@ -3013,6 +3478,13 @@
     els.onbHospitalPhoneInput.value = p.hospitalPhone || "";
     els.onbSleepStart.value = p.sleepWindow.start || "23:00";
     els.onbSleepEnd.value = p.sleepWindow.end || "07:30";
+    if (els.onbOptionalToggleText) {
+      const hasOptional = Boolean(p.babyNickname || p.hospitalPhone);
+      els.onbOptionalToggleText.textContent = hasOptional
+        ? "태명 · 병원 연락처 · 취침시간 설정 (입력됨)"
+        : "태명 · 병원 연락처 · 취침시간 설정 (선택)";
+    }
+    setOnboardingOptionalExpanded(false);
     updateWeekPreview(p.edd, els.onbWeekPreview, null);
     els.onboardingModal.classList.remove("hidden");
   }
@@ -3280,7 +3752,7 @@
       if (typeof bridge.requestPinHomeWidget === "function" && bridge.requestPinHomeWidget()) {
         showToast("홈 화면에 위젯 추가 창을 열었어요.");
       } else {
-        showToast("폰 홈 화면을 길게 눌러 [위젯] → [아기 태동 기록]을 추가해 주세요.");
+        showToast("폰 홈 화면을 길게 눌러 [위젯] → [꼬물꼬물 태동 기록]을 추가해 주세요.");
       }
       return null;
     }
@@ -3311,7 +3783,7 @@
       height: 340,
     });
 
-    pipWin.document.title = "태동 간편 위젯";
+    pipWin.document.title = "꼬물꼬물 태동 기록 위젯";
     [...document.styleSheets].forEach((sheet) => {
       try {
         const cssRules = [...sheet.cssRules].map((r) => r.cssText).join("\n");
@@ -3339,7 +3811,7 @@
                 <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
                 <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
               </svg>
-              <strong class="widget-brand-title">태동 간편 위젯</strong>
+              <strong class="widget-brand-title">꼬물꼬물 태동 기록 위젯</strong>
             </div>
             <button type="button" class="widget-full-link" id="pipFocusAppBtn" style="border:none;cursor:pointer;">앱 보기</button>
           </header>
@@ -3514,8 +3986,8 @@
     }
 
     try {
-      await dispatchBrowserNotification("태동 알림 테스트", {
-        body: "아기 태동 미기록 알림이 정상적으로 작동하고 있어요.",
+      await dispatchBrowserNotification("꼬물꼬물 태동 기록 · 알림 테스트", {
+        body: "꼬물꼬물 태동 기록 미기록 알림이 정상적으로 작동하고 있어요.",
         tag: "fetal-movement-test",
       });
       showToast("테스트 알림을 보냈어요.");
@@ -3535,6 +4007,7 @@
       btn.classList.toggle("active", btn.dataset.tab === tabId);
     });
     renderHeaderPill();
+    renderFloatingWidget(getInactivityStatus());
     if (tabId === "tab-stats") {
       renderStatsTab();
     }
@@ -3562,6 +4035,7 @@
       state.selectedFeeling = chip.dataset.feeling;
       state.selectedType = chip.dataset.type || "kick";
       els.feelingChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+      updateQuickDetailsSummary();
     });
 
     els.intensityChips.addEventListener("click", (e) => {
@@ -3569,6 +4043,7 @@
       if (!chip) return;
       state.selectedIntensity = chip.dataset.intensity;
       els.intensityChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+      updateQuickDetailsSummary();
     });
 
     if (els.symptomTagChips) {
@@ -3585,6 +4060,27 @@
           state.selectedTags.splice(idx, 1);
           chip.classList.remove("active");
         }
+        updateQuickDetailsSummary();
+      });
+    }
+
+    if (els.quickDetailsToggleBtn) {
+      els.quickDetailsToggleBtn.addEventListener("click", () => {
+        const isExpanded = els.quickDetailsToggleBtn.getAttribute("aria-expanded") === "true";
+        setQuickDetailsExpanded(!isExpanded);
+      });
+    }
+
+    if (els.quickMemoInput) {
+      els.quickMemoInput.addEventListener("input", updateQuickDetailsSummary);
+    }
+
+    if (els.toastActionBtn) {
+      els.toastActionBtn.addEventListener("click", () => {
+        const fn = toastActionHandler;
+        clearTimeout(toastTimeoutId);
+        hideToast();
+        if (fn) fn();
       });
     }
 
@@ -3642,6 +4138,9 @@
     if (els.clearContractionsBtn) {
       els.clearContractionsBtn.addEventListener("click", handleClearContractions);
     }
+    if (els.contractionSetPhoneBtn) {
+      els.contractionSetPhoneBtn.addEventListener("click", openOnboardingModal);
+    }
 
     // 진료실 브리핑 리포트
     if (els.briefingPeriod7Btn) {
@@ -3691,6 +4190,12 @@
     }
 
     // 온보딩 모달
+    if (els.onbOptionalToggleBtn) {
+      els.onbOptionalToggleBtn.addEventListener("click", () => {
+        const isExpanded = els.onbOptionalToggleBtn.getAttribute("aria-expanded") === "true";
+        setOnboardingOptionalExpanded(!isExpanded);
+      });
+    }
     if (els.onbEddInput) {
       els.onbEddInput.addEventListener("input", () => {
         updateWeekPreview(els.onbEddInput.value, els.onbWeekPreview, null);
@@ -3745,8 +4250,58 @@
       });
     }
 
+    // 태동 기록 수정 모달
+    if (els.editKickFeelingChips) {
+      els.editKickFeelingChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        editKickSelectedFeeling = chip.dataset.feeling;
+        editKickSelectedType = chip.dataset.type || "kick";
+        els.editKickFeelingChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+      });
+    }
+    if (els.editKickIntensityChips) {
+      els.editKickIntensityChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".chip");
+        if (!chip) return;
+        editKickSelectedIntensity = chip.dataset.intensity;
+        els.editKickIntensityChips.querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+      });
+    }
+    if (els.editKickTagChips) {
+      els.editKickTagChips.addEventListener("click", (e) => {
+        const chip = e.target.closest(".tag-chip");
+        if (!chip) return;
+        const tag = chip.dataset.tag;
+        if (!tag) return;
+        const idx = editKickSelectedTags.indexOf(tag);
+        if (idx === -1) {
+          editKickSelectedTags.push(tag);
+          chip.classList.add("active");
+        } else {
+          editKickSelectedTags.splice(idx, 1);
+          chip.classList.remove("active");
+        }
+      });
+    }
+    if (els.editKickCancelBtn) {
+      els.editKickCancelBtn.addEventListener("click", closeEditKickModal);
+    }
+    if (els.editKickSaveBtn) {
+      els.editKickSaveBtn.addEventListener("click", saveEditKickModal);
+    }
+    if (els.editKickModal) {
+      els.editKickModal.addEventListener("click", (e) => {
+        if (e.target === els.editKickModal) closeEditKickModal();
+      });
+    }
+
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (els.editKickModal && !els.editKickModal.classList.contains("hidden")) {
+        closeEditKickModal();
+        return;
+      }
       if (els.twoHourAlertModal && !els.twoHourAlertModal.classList.contains("hidden")) {
         closeTwoHourAlertModal();
         return;
@@ -3935,6 +4490,20 @@
         syncTimerLoop();
         syncContractionTimerLoop();
         renderAll();
+      } else {
+        syncSessionWakeLock();
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      if (screenWakeLockSentinel) {
+        screenWakeLockSentinel.release().catch(() => {});
+        screenWakeLockSentinel = null;
+      }
+      const bridge = getAndroidBridge();
+      if (bridge && typeof bridge.setKeepScreenOn === "function") {
+        try {
+          bridge.setKeepScreenOn(false);
+        } catch (_) {}
       }
     });
   }
@@ -4079,6 +4648,8 @@
     loadState();
     applyTheme(state.prefs.theme);
     pullFromAndroidBridge({ isInit: true, showToastOnNew: true });
+    setQuickDetailsExpanded(false);
+    updateQuickDetailsSummary();
     bindEvents();
     syncTimerLoop();
     syncContractionTimerLoop();
@@ -4102,6 +4673,10 @@
           updateNotificationSettingsUI();
         },
         handleBackPress() {
+          if (els.editKickModal && !els.editKickModal.classList.contains("hidden")) {
+            closeEditKickModal();
+            return true;
+          }
           if (els.twoHourAlertModal && !els.twoHourAlertModal.classList.contains("hidden")) {
             closeTwoHourAlertModal();
             return true;

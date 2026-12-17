@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
-  "name": "아기 태동 기록 · 소중한 움직임",
-  "short_name": "태동 기록",
+  "name": "꼬물꼬물 태동 기록",
+  "short_name": "꼬물꼬물 태동 기록",
   "description": "원터치 태동 기록, 10회 집중 측정, 간편 위젯 및 미기록 주의 알림을 제공하는 태동 관리 앱",
   "start_url": "./index.html",
   "scope": "./",
@@ -38,7 +38,7 @@
   ],
   "shortcuts": [
     {
-      "name": "빠른 태동 기록 위젯",
+      "name": "꼬물꼬물 태동 기록 위젯",
       "short_name": "간편 위젯",
       "description": "간편 기록 전용 미니 위젯 화면으로 바로 열기",
       "url": "./index.html?widget=1",

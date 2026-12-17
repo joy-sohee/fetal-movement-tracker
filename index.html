@@ -6,8 +6,8 @@
   <meta name="theme-color" id="metaThemeColor" content="#FFF9F5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="태동 기록" />
-  <title>아기 태동 기록 · 소중한 움직임</title>
+  <meta name="apple-mobile-web-app-title" content="꼬물꼬물 태동 기록" />
+  <title>꼬물꼬물 태동 기록</title>
   <link rel="icon" href="icon-192.png" sizes="192x192" type="image/png" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -47,7 +47,7 @@
         </div>
         <div class="header-titles">
           <div class="header-title-row">
-            <h1 class="app-title" id="headerAppTitle">아기 태동 기록</h1>
+            <h1 class="app-title" id="headerAppTitle">꼬물꼬물 태동 기록</h1>
             <button type="button" class="stage-chip-btn" id="headerStageBtn" title="임신 주수 및 프로필 설정">주수 설정</button>
           </div>
           <p class="app-subtitle" id="todayDateLabel">오늘의 소중한 움직임</p>
@@ -109,7 +109,7 @@
               <button type="button" class="stage-action-link hidden" id="stageBannerActionBtn">설정하기</button>
             </div>
             <strong class="stage-banner-title" id="stageBannerTitle">임신 주수를 설정해 맞춤 가이드를 받아보세요</strong>
-            <p class="stage-banner-desc" id="stageBannerDesc">출산예정일(EDD)을 입력하면 주수별 태동 특징에 맞춰<br />알림 강도와 기록 모드가 자동으로 조절돼요.</p>
+            <p class="stage-banner-desc" id="stageBannerDesc">출산예정일(EDD) 입력 시 주수별 모드·알림이 자동 조절돼요.</p>
           </section>
 
           <!-- 오늘 요약 카드 -->
@@ -133,47 +133,63 @@
 
           <!-- 원터치 기록 카드 -->
           <section class="record-card" aria-label="태동 원터치 기록">
-            <div class="quick-options">
-              <div class="option-group">
-                <span class="option-label">움직임 느낌</span>
-                <div class="chip-row chip-row-wrap" role="group" aria-label="태동 느낌 선택" id="feelingChips">
-                  <button type="button" class="chip" data-feeling="보글보글" data-type="kick">보글보글</button>
-                  <button type="button" class="chip active" data-feeling="톡톡" data-type="kick">톡톡</button>
-                  <button type="button" class="chip" data-feeling="꾸물" data-type="roll">꾸물·밀기</button>
-                  <button type="button" class="chip" data-feeling="쿵" data-type="kick">쿵!</button>
-                </div>
-              </div>
-              <div class="option-group">
-                <span class="option-label">강도</span>
-                <div class="chip-row" role="group" aria-label="태동 강도 선택" id="intensityChips">
-                  <button type="button" class="chip" data-intensity="약함">약함</button>
-                  <button type="button" class="chip active" data-intensity="보통">보통</button>
-                  <button type="button" class="chip" data-intensity="강함">강함</button>
-                </div>
-              </div>
+            <div class="quick-details-bar">
+              <span class="quick-details-summary" id="quickDetailsSummary">톡톡 · 보통</span>
+              <button
+                type="button"
+                class="quick-details-toggle"
+                id="quickDetailsToggleBtn"
+                aria-expanded="false"
+                aria-controls="quickDetailsDrawer"
+              >
+                <span id="quickDetailsToggleText">세부 기록 펼치기</span>
+                <span class="toggle-chevron" aria-hidden="true">▾</span>
+              </button>
             </div>
 
-            <!-- 동반 증상 메모 태그 -->
-            <div class="symptom-tags-wrap">
-              <span class="option-label">동반 상황 · 증상 태그 (선택)</span>
-              <div class="tag-chips-row" id="symptomTagChips" role="group" aria-label="동반 증상 태그">
-                <button type="button" class="tag-chip" data-tag="#식후">#식후</button>
-                <button type="button" class="tag-chip" data-tag="#음료섭취">#음료섭취</button>
-                <button type="button" class="tag-chip" data-tag="#휴식중">#휴식중</button>
-                <button type="button" class="tag-chip" data-tag="#배뭉침">#배뭉침</button>
-                <button type="button" class="tag-chip" data-tag="#역류증상">#역류증상</button>
+            <div class="quick-details-drawer hidden" id="quickDetailsDrawer">
+              <div class="quick-options">
+                <div class="option-group">
+                  <span class="option-label">움직임 느낌</span>
+                  <div class="chip-row chip-row-wrap" role="group" aria-label="태동 느낌 선택" id="feelingChips">
+                    <button type="button" class="chip" data-feeling="보글보글" data-type="kick">보글보글</button>
+                    <button type="button" class="chip active" data-feeling="톡톡" data-type="kick">톡톡</button>
+                    <button type="button" class="chip" data-feeling="꾸물" data-type="roll">꾸물·밀기</button>
+                    <button type="button" class="chip" data-feeling="쿵" data-type="kick">쿵!</button>
+                  </div>
+                </div>
+                <div class="option-group">
+                  <span class="option-label">강도</span>
+                  <div class="chip-row" role="group" aria-label="태동 강도 선택" id="intensityChips">
+                    <button type="button" class="chip" data-intensity="약함">약함</button>
+                    <button type="button" class="chip active" data-intensity="보통">보통</button>
+                    <button type="button" class="chip" data-intensity="강함">강함</button>
+                  </div>
+                </div>
               </div>
-            </div>
 
-            <div class="memo-input-wrap">
-              <input
-                type="text"
-                id="quickMemoInput"
-                class="memo-input"
-                maxlength="60"
-                placeholder="짧은 메모 (선택 · 예: 왼쪽 배에서 묵직하게 밈)"
-                aria-label="태동 짧은 메모"
-              />
+              <!-- 동반 증상 메모 태그 -->
+              <div class="symptom-tags-wrap">
+                <span class="option-label">동반 상황 · 증상 태그 (선택)</span>
+                <div class="tag-chips-row" id="symptomTagChips" role="group" aria-label="동반 증상 태그">
+                  <button type="button" class="tag-chip" data-tag="#식후">#식후</button>
+                  <button type="button" class="tag-chip" data-tag="#음료섭취">#음료섭취</button>
+                  <button type="button" class="tag-chip" data-tag="#휴식중">#휴식중</button>
+                  <button type="button" class="tag-chip" data-tag="#배뭉침">#배뭉침</button>
+                  <button type="button" class="tag-chip" data-tag="#역류증상">#역류증상</button>
+                </div>
+              </div>
+
+              <div class="memo-input-wrap">
+                <input
+                  type="text"
+                  id="quickMemoInput"
+                  class="memo-input"
+                  maxlength="60"
+                  placeholder="짧은 메모 (선택 · 예: 왼쪽 배에서 묵직하게 밈)"
+                  aria-label="태동 짧은 메모"
+                />
+              </div>
             </div>
 
             <div class="kick-button-stage">
@@ -340,6 +356,10 @@
                 <input type="checkbox" id="syncSessionToDaily" checked />
                 <span>측정 중 누른 태동도 오늘 일반 기록에 함께 저장하기</span>
               </label>
+
+              <div class="session-wakelock-pill hidden" id="sessionWakeLockPill" aria-live="polite">
+                ☀ 측정 중 화면 꺼짐 방지 활성화
+              </div>
             </div>
 
             <div class="medical-notice" role="note">
@@ -376,6 +396,18 @@
                 <p class="card-desc">규칙적인 자궁 수축의 지속 시간과 간격을 측정해요 (태동 횟수와 분리 저장)</p>
               </div>
               <span class="badge-soft" id="contractionStatusBadge">대기 중</span>
+            </div>
+
+            <div class="contraction-pattern-alert hidden" id="contractionPatternAlert" role="status" aria-live="polite">
+              <div class="contraction-pattern-head">
+                <span class="contraction-pattern-badge">5-1-1 참고 기준 근접</span>
+                <span class="contraction-pattern-sub" id="contractionPatternStats"></span>
+              </div>
+              <p class="contraction-pattern-desc" id="contractionPatternDesc"></p>
+              <div class="contraction-pattern-actions hidden" id="contractionPatternActions">
+                <a href="#" class="btn-alert-primary session-call-link hidden" id="contractionCallHospitalBtn">산부인과 전화하기</a>
+                <button type="button" class="btn-alert-secondary hidden" id="contractionSetPhoneBtn">병원 번호 등록</button>
+              </div>
             </div>
 
             <div class="contraction-stopwatch-box">
@@ -663,7 +695,7 @@
             <div class="setting-item setting-block">
               <div class="setting-info">
                 <strong class="setting-title">인앱 플로팅 미니 위젯</strong>
-                <span class="setting-desc">어느 탭에서나 화면 하단에 간편 기록 바를 띄워요</span>
+                <span class="setting-desc">집중 측정·리포트 탭에서 화면 하단에 간편 기록 바를 띄워요</span>
               </div>
               <label class="switch-control" aria-label="인앱 플로팅 미니 위젯 사용">
                 <input type="checkbox" id="prefFloatingWidgetEnabled" checked />
@@ -782,7 +814,7 @@
         </section>
 
         <footer class="app-footer">
-          <p>아기 태동 기록 앱 · 단태아 기준 산모의 자가 관찰 보조용이며<br />의학적 진단을 대체하지 않습니다.</p>
+          <p>꼬물꼬물 태동 기록 · 단태아 기준 산모의 자가 관찰 보조용이며<br />의학적 진단을 대체하지 않습니다.</p>
           <p class="footer-legal-links">
             <a href="./privacy.html">개인정보처리방침</a>
             <span aria-hidden="true">·</span>
@@ -850,7 +882,7 @@
   </div>
 
   <!-- 독립 미니 위젯 전용 뷰 (?widget=1) -->
-  <main class="standalone-widget-shell hidden" id="standaloneWidgetView" aria-label="아기 태동 간편 위젯">
+  <main class="standalone-widget-shell hidden" id="standaloneWidgetView" aria-label="꼬물꼬물 태동 기록 간편 위젯">
     <section class="widget-card" id="standaloneWidgetCard">
       <header class="widget-card-header">
         <div class="widget-brand">
@@ -858,7 +890,7 @@
             <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
             <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
           </svg>
-          <strong class="widget-brand-title">태동 간편 위젯</strong>
+          <strong class="widget-brand-title">꼬물꼬물 태동 기록 위젯</strong>
         </div>
         <a href="index.html" class="widget-full-link" id="standaloneFullAppLink" target="_blank" rel="noopener">전체 앱 ↗</a>
       </header>
@@ -899,9 +931,9 @@
 
   <!-- 온보딩 / 프로필 빠른 설정 모달 -->
   <div class="modal-backdrop hidden" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
-    <div class="modal-card modal-card-wide">
-      <h3 class="modal-title" id="onboardingTitle">반가워요! 맞춤 태동 기록 설정</h3>
-      <p class="modal-subtitle-text">출산예정일과 취침 시간을 입력하면<br />임신 주수에 맞춰 모드와 알림이 자동 조절돼요.</p>
+    <div class="modal-card modal-card-wide onboarding-modal-card">
+      <h3 class="modal-title" id="onboardingTitle">꼬물꼬물 태동 기록 시작하기</h3>
+      <p class="modal-subtitle-text">출산예정일만 입력해도 임신 주수에 맞춰 모드와 알림이 자동 조절돼요.</p>
 
       <div class="onboarding-form">
         <div class="profile-field">
@@ -910,29 +942,41 @@
           <span class="setting-desc" id="onbWeekPreview">나중에 리포트·설정 탭에서도 언제든 바꿀 수 있어요.</span>
         </div>
 
-        <div class="profile-grid-2">
-          <div class="profile-field">
-            <label class="setting-title" for="onbBabyNicknameInput">아기 태명</label>
-            <input type="text" id="onbBabyNicknameInput" class="profile-input" maxlength="20" placeholder="예: 궁금이" />
+        <button
+          type="button"
+          class="onb-optional-toggle"
+          id="onbOptionalToggleBtn"
+          aria-expanded="false"
+          aria-controls="onbOptionalFields"
+        >
+          <span id="onbOptionalToggleText">태명 · 병원 연락처 · 취침시간 설정 (선택)</span>
+          <span class="toggle-chevron" aria-hidden="true">▾</span>
+        </button>
+
+        <div class="onb-optional-fields hidden" id="onbOptionalFields">
+          <div class="profile-grid-2">
+            <div class="profile-field">
+              <label class="setting-title" for="onbBabyNicknameInput">아기 태명</label>
+              <input type="text" id="onbBabyNicknameInput" class="profile-input" maxlength="20" placeholder="예: 궁금이" />
+            </div>
+            <div class="profile-field">
+              <label class="setting-title" for="onbHospitalPhoneInput">산부인과 전화번호</label>
+              <input type="tel" id="onbHospitalPhoneInput" class="profile-input" maxlength="25" placeholder="예: 02-000-0000" />
+            </div>
           </div>
+
           <div class="profile-field">
-            <label class="setting-title" for="onbHospitalPhoneInput">산부인과 전화번호</label>
-            <input type="tel" id="onbHospitalPhoneInput" class="profile-input" maxlength="25" placeholder="예: 02-000-0000" />
+            <span class="setting-title">취침 시간 방해금지 (알림 일시 정지)</span>
+            <div class="sleep-time-row">
+              <input type="time" id="onbSleepStart" class="profile-input" value="23:00" aria-label="취침 시작 시각" />
+              <span class="sleep-time-tilde">~</span>
+              <input type="time" id="onbSleepEnd" class="profile-input" value="07:30" aria-label="기상 시각" />
+            </div>
           </div>
         </div>
 
-        <div class="profile-field">
-          <span class="setting-title">취침 시간 방해금지 (알림 일시 정지)</span>
-          <div class="sleep-time-row">
-            <input type="time" id="onbSleepStart" class="profile-input" value="23:00" aria-label="취침 시작 시각" />
-            <span class="sleep-time-tilde">~</span>
-            <input type="time" id="onbSleepEnd" class="profile-input" value="07:30" aria-label="기상 시각" />
-          </div>
-        </div>
-
-        <div class="medical-notice" role="note">
-          <p><strong>의료 및 사용 범위 고지:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다.</p>
-          <p>태동 기록 및 알림 기능은 전문적인 의학적 진단이나 진료를 대신하지 않으므로, 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.</p>
+        <div class="medical-notice medical-notice-compact" role="note">
+          <p><strong>단태아 자가 관찰 보조용 (의료기기 아님):</strong> 다태아 개별 구분은 지원하지 않으며 의학적 진단을 대신하지 않습니다. 태동 감소·출혈·규칙적 배뭉침 등 이상 증상 시 즉시 산부인과 진료를 받으세요.</p>
         </div>
         <p class="onboarding-legal-links">
           <a href="./privacy.html">개인정보처리방침</a>
@@ -942,7 +986,7 @@
       </div>
 
       <div class="modal-actions onboarding-actions">
-        <button type="button" class="btn-outline" id="onbSkipBtn">나중에 설정하기</button>
+        <button type="button" class="btn-outline" id="onbSkipBtn">나중에 설정</button>
         <button type="button" class="btn-primary-rose" id="onbSaveBtn">저장하고 시작하기</button>
       </div>
     </div>
@@ -956,6 +1000,60 @@
       <div class="modal-actions" id="modalActions">
         <button type="button" class="btn-outline" id="modalCancelBtn">취소</button>
         <button type="button" class="btn-primary-rose" id="modalConfirmBtn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 태동 기록 수정 모달 -->
+  <div class="modal-backdrop hidden" id="editKickModal" role="dialog" aria-modal="true" aria-labelledby="editKickModalTitle">
+    <div class="modal-card modal-card-wide edit-kick-modal-card">
+      <h3 class="modal-title" id="editKickModalTitle">태동 기록 수정</h3>
+      <div class="edit-kick-form">
+        <div class="profile-field">
+          <label class="setting-title" for="editKickTimeInput">기록 시각</label>
+          <input type="datetime-local" id="editKickTimeInput" class="profile-input" />
+          <span class="setting-desc">깜빡하고 놓친 태동을 지난 시각으로 소급 수정할 수 있어요.</span>
+        </div>
+
+        <div class="option-group" id="editKickFeelingGroup">
+          <span class="option-label">움직임 느낌</span>
+          <div class="chip-row chip-row-wrap" role="group" aria-label="수정할 태동 느낌" id="editKickFeelingChips">
+            <button type="button" class="chip" data-feeling="보글보글" data-type="kick">보글보글</button>
+            <button type="button" class="chip" data-feeling="톡톡" data-type="kick">톡톡</button>
+            <button type="button" class="chip" data-feeling="꾸물" data-type="roll">꾸물·밀기</button>
+            <button type="button" class="chip" data-feeling="쿵" data-type="kick">쿵!</button>
+          </div>
+        </div>
+
+        <div class="option-group" id="editKickIntensityGroup">
+          <span class="option-label">강도</span>
+          <div class="chip-row" role="group" aria-label="수정할 태동 강도" id="editKickIntensityChips">
+            <button type="button" class="chip" data-intensity="약함">약함</button>
+            <button type="button" class="chip" data-intensity="보통">보통</button>
+            <button type="button" class="chip" data-intensity="강함">강함</button>
+          </div>
+        </div>
+
+        <div class="symptom-tags-wrap">
+          <span class="option-label">동반 상황 · 증상 태그</span>
+          <div class="tag-chips-row" id="editKickTagChips" role="group" aria-label="수정할 증상 태그">
+            <button type="button" class="tag-chip" data-tag="#식후">#식후</button>
+            <button type="button" class="tag-chip" data-tag="#음료섭취">#음료섭취</button>
+            <button type="button" class="tag-chip" data-tag="#휴식중">#휴식중</button>
+            <button type="button" class="tag-chip" data-tag="#배뭉침">#배뭉침</button>
+            <button type="button" class="tag-chip" data-tag="#역류증상">#역류증상</button>
+          </div>
+        </div>
+
+        <div class="profile-field">
+          <label class="setting-title" for="editKickMemoInput">짧은 메모</label>
+          <input type="text" id="editKickMemoInput" class="memo-input" maxlength="120" placeholder="메모를 입력하거나 비워둘 수 있어요" />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-outline" id="editKickCancelBtn">취소</button>
+        <button type="button" class="btn-primary-rose" id="editKickSaveBtn">수정 저장</button>
       </div>
     </div>
   </div>
@@ -1099,7 +1197,10 @@
   </div>
 
   <!-- 토스트 알림 -->
-  <div class="toast hidden" id="toastBanner" role="status" aria-live="polite"></div>
+  <div class="toast hidden" id="toastBanner" role="status" aria-live="polite">
+    <span class="toast-text" id="toastText"></span>
+    <button type="button" class="toast-action-btn hidden" id="toastActionBtn">실행 취소</button>
+  </div>
 
   <script src="app.js"></script>
 </body>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">아기 태동 기록</string>
-    <string name="widget_name">태동 간편 기록 위젯</string>
+    <string name="app_name">꼬물꼬물 태동 기록</string>
+    <string name="widget_name">꼬물꼬물 태동 기록 위젯</string>
     <string name="widget_description">앱을 열지 않고 홈 화면에서 태동 +1 기록과 마지막 태동 후 경과 시간을 바로 확인할 수 있어요.</string>
     <string name="widget_kick_button_desc">태동 +1 기록하기</string>
     <string name="widget_kick_recorded_toast">태동이 기록되었어요</string>

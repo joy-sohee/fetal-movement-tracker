@@ -1444,20 +1444,89 @@ button:disabled {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   max-width: calc(100vw - 32px);
   text-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.toast.has-action {
+  padding: 8px 10px 8px 16px;
+}
+
+.toast-action-btn {
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #FFF4EE;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toast-action-btn:active {
+  transform: scale(0.95);
 }
 
 @media (max-width: 360px) {
   .app-header {
-    padding: 12px 14px;
+    padding: 10px 14px;
+    gap: 6px 8px;
+  }
+
+  .app-title {
+    font-size: 0.98rem;
   }
 
   .app-main {
-    padding: 12px 14px;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .record-primary-col,
+  .record-secondary-col {
+    gap: 10px;
+  }
+
+  .stage-banner {
+    padding: 9px 12px;
+    gap: 4px;
+  }
+
+  .stage-banner-title {
+    font-size: 0.85rem;
+  }
+
+  .stage-banner-desc {
+    font-size: 0.74rem;
+    line-height: 1.42;
+  }
+
+  .summary-card {
+    padding: 10px 12px;
+    gap: 2px;
+  }
+
+  .summary-number {
+    font-size: 1.5rem;
+  }
+
+  .summary-time {
+    font-size: 1.02rem;
   }
 
   .card,
   .record-card {
-    padding: 16px 14px;
+    padding: 13px 14px;
+  }
+
+  .record-card {
+    gap: 10px;
+  }
+
+  .kick-button-stage {
+    padding: 4px 0 2px;
   }
 
   .modal-backdrop {
@@ -1465,7 +1534,7 @@ button:disabled {
   }
 
   .modal-card {
-    padding: 18px 16px;
+    padding: 16px 14px;
   }
 
   .quick-options {
@@ -3648,4 +3717,225 @@ body.widget-mode {
   .stage-guide-label {
     justify-self: start;
   }
+}
+
+/* 1. 오늘 기록 세부 입력 접힘 바 & 드로어 */
+.quick-details-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.quick-details-summary {
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-details-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--rose-soft);
+  background: #FFFFFF;
+  color: var(--rose-deep);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.quick-details-toggle:active {
+  transform: scale(0.96);
+}
+
+.toggle-chevron {
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.quick-details-toggle.is-expanded .toggle-chevron,
+.onb-optional-toggle.is-expanded .toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.quick-details-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+  animation: fadeSlideIn 0.18s ease-out;
+}
+
+/* 3. 컴팩트 온보딩 모달 */
+.onboarding-modal-card {
+  padding: 16px;
+}
+
+.onboarding-modal-card .modal-title {
+  margin-bottom: 4px;
+  font-size: 0.98rem;
+}
+
+.onboarding-modal-card .modal-subtitle-text {
+  margin-bottom: 10px;
+  font-size: 0.79rem;
+  line-height: 1.48;
+}
+
+.onboarding-modal-card .onboarding-form {
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+.onb-optional-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.onb-optional-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+
+.medical-notice-compact {
+  margin-top: 0;
+  padding: 9px 11px;
+  font-size: 0.73rem;
+  line-height: 1.5;
+}
+
+.medical-notice-compact p {
+  margin: 0;
+}
+
+/* 4. 타임라인 수정/삭제 액션 & 수정 모달 */
+.timeline-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.icon-edit-btn {
+  border: none;
+  background: transparent;
+  color: var(--sage-deep);
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.icon-edit-btn:hover {
+  background: var(--bg-soft-sage);
+}
+
+.edit-kick-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* 6. 10회 집중 측정 Wake Lock 안내 & 5-1-1 자동 하이라이트 */
+.session-wakelock-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--bg-soft-sage);
+  border: 1px solid var(--sage-soft);
+  color: var(--sage-deep);
+  font-size: 0.73rem;
+  font-weight: 700;
+}
+
+.contraction-pattern-alert {
+  padding: 12px 13px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #FFF3EE 0%, #FFE9E3 100%);
+  border: 1.5px solid var(--rose);
+  box-shadow: 0 6px 16px var(--rose-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 12px;
+  animation: fadeSlideIn 0.2s ease-out;
+}
+
+.contraction-pattern-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.contraction-pattern-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--rose-deep);
+  color: #FFFFFF;
+  font-size: 0.73rem;
+  font-weight: 800;
+}
+
+.contraction-pattern-sub {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--rose-deep);
+}
+
+.contraction-pattern-desc {
+  margin: 0;
+  font-size: 0.79rem;
+  color: var(--text-main);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.contraction-pattern-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.contraction-pattern-actions > * {
+  flex: 1;
 }
