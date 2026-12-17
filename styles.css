@@ -2350,7 +2350,47 @@ body.widget-mode {
 
 .hiccup-action-row {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.contraction-shortcut-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  border: 1px solid var(--rose-soft);
+  background: var(--bg-soft-rose);
+  color: var(--rose-deep);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.contraction-shortcut-btn:active {
+  transform: scale(0.96);
+}
+
+.contraction-shortcut-btn.is-running {
+  background: var(--rose-deep);
+  border-color: var(--rose-deep);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px var(--rose-shadow);
+}
+
+.contraction-shortcut-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .hiccup-btn {
@@ -2379,6 +2419,30 @@ body.widget-mode {
   color: #8A5D12;
   font-size: 0.69rem;
   font-weight: 700;
+}
+
+@media (max-width: 380px) {
+  .hiccup-action-row {
+    gap: 5px;
+  }
+
+  .hiccup-btn,
+  .contraction-shortcut-btn {
+    padding: 7px 8px;
+    font-size: 0.75rem;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .hiccup-sub-badge {
+    padding: 2px 5px;
+    font-size: 0.62rem;
+  }
+
+  .contraction-shortcut-badge {
+    padding: 2px 5px;
+    font-size: 0.65rem;
+  }
 }
 
 .hiccup-tip-box {
@@ -2434,6 +2498,31 @@ body.widget-mode {
 .tag-pill.symptom-tag {
   background: var(--bg-soft-sage);
   color: var(--sage-deep);
+}
+
+.timeline-item.is-contraction {
+  background: var(--bg-card-tint);
+  border-color: var(--rose-soft);
+}
+
+.timeline-dot.is-contraction {
+  background: var(--rose-deep);
+  box-shadow: 0 0 0 4px var(--bg-soft-rose);
+}
+
+.tag-pill.contraction-tag {
+  background: var(--rose-deep);
+  color: #FFFFFF;
+}
+
+.tag-pill.contraction-duration-tag {
+  background: var(--bg-soft-rose);
+  color: var(--rose-deep);
+}
+
+.tag-pill.contraction-interval-tag {
+  background: #F4EFEA;
+  color: var(--text-muted);
 }
 
 /* 탭 2 모드 전환 & 배뭉침 타이머 & 1시간/2시간 안내 */

@@ -152,6 +152,9 @@
     els.kickBtnHint = document.getElementById("kickBtnHint");
     els.rippleLayer = document.getElementById("rippleLayer");
     els.recordHiccupBtn = document.getElementById("recordHiccupBtn");
+    els.recordContractionShortcutBtn = document.getElementById("recordContractionShortcutBtn");
+    els.recordContractionShortcutLabel = document.getElementById("recordContractionShortcutLabel");
+    els.recordContractionShortcutElapsed = document.getElementById("recordContractionShortcutElapsed");
     els.hiccupFirstTip = document.getElementById("hiccupFirstTip");
     els.closeHiccupTipBtn = document.getElementById("closeHiccupTipBtn");
 
@@ -1085,6 +1088,13 @@
     return state.kicks.filter((k) => k.dateKey === todayKey && k.type === "hiccup");
   }
 
+  function getTodayContractions() {
+    const todayKey = getLocalDateKey();
+    return state.contractions
+      .filter((c) => c.dateKey === todayKey)
+      .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  }
+
   function getActiveSessionElapsedMs() {
     const s = state.activeSession;
     if (s.status === "running" && s.lastStartedAtMs) {
@@ -1872,13 +1882,46 @@
     }
   }
 
+  function syncContractionShortcutState() {
+    if (!els.recordContractionShortcutBtn) return;
+    const isRunning = Boolean(state.activeContraction.isRunning && state.activeContraction.startedAtMs);
+    els.recordContractionShortcutBtn.classList.toggle("is-running", isRunning);
+    if (els.recordContractionShortcutLabel) {
+      els.recordContractionShortcutLabel.textContent = isRunning ? "진통 측정 중" : "배뭉침·진통 재기";
+    }
+    if (els.recordContractionShortcutElapsed) {
+      if (isRunning) {
+        const elapsedMs = Math.max(0, Date.now() - state.activeContraction.startedAtMs);
+        els.recordContractionShortcutElapsed.textContent = formatTimerMMSS(elapsedMs);
+        els.recordContractionShortcutElapsed.classList.remove("hidden");
+      } else {
+        els.recordContractionShortcutElapsed.textContent = "00:00";
+        els.recordContractionShortcutElapsed.classList.add("hidden");
+      }
+    }
+  }
+
+  function updateContractionShortcutButton(status = getInactivityStatus()) {
+    if (!els.recordContractionShortcutBtn) return;
+    const isLateStage = Boolean(status && status.stage && status.stage.key === "late");
+    els.recordContractionShortcutBtn.classList.toggle("hidden", !isLateStage);
+    if (isLateStage) {
+      syncContractionShortcutState();
+    }
+  }
+
   function updateContractionStopwatchUI() {
-    if (!els.contractionTimerDisplay) return;
-    if (state.activeContraction.isRunning && state.activeContraction.startedAtMs) {
-      const elapsedMs = Math.max(0, Date.now() - state.activeContraction.startedAtMs);
-      els.contractionTimerDisplay.textContent = formatTimerMMSS(elapsedMs);
-    } else {
-      els.contractionTimerDisplay.textContent = "00:00";
+    const isRunning = Boolean(state.activeContraction.isRunning && state.activeContraction.startedAtMs);
+    if (els.contractionTimerDisplay) {
+      if (isRunning) {
+        const elapsedMs = Math.max(0, Date.now() - state.activeContraction.startedAtMs);
+        els.contractionTimerDisplay.textContent = formatTimerMMSS(elapsedMs);
+      } else {
+        els.contractionTimerDisplay.textContent = "00:00";
+      }
+    }
+    if (els.recordContractionShortcutBtn && !els.recordContractionShortcutBtn.classList.contains("hidden")) {
+      syncContractionShortcutState();
     }
   }
 
@@ -1889,7 +1932,7 @@
       c.startedAtMs = Date.now();
       saveActiveContraction();
       syncContractionTimerLoop();
-      renderContractionUI();
+      renderAll();
       showToast("배뭉침(진통) 측정을 시작했어요.");
       return;
     }
@@ -1922,7 +1965,7 @@
     saveActiveContraction();
     saveMainData();
     syncContractionTimerLoop();
-    renderContractionUI();
+    renderAll();
     showToast(`배뭉침 ${formatDurationKorean(durationSec)} 기록되었어요.`);
   }
 
@@ -1948,8 +1991,7 @@
     state.contractions.splice(idx, 1);
     recalculateContractionIntervals(state.contractions);
     saveMainData({ syncMode: "replace" });
-    renderContractionUI();
-    renderBriefingReport();
+    renderAll();
     showToast("선택한 배뭉침 기록을 삭제했어요.", {
       actionLabel: "실행 취소",
       duration: 5500,
@@ -1958,8 +2000,7 @@
         state.contractions = lastDeletedContractionsSnapshot;
         lastDeletedContractionsSnapshot = null;
         saveMainData({ syncMode: "replace" });
-        renderContractionUI();
-        renderBriefingReport();
+        renderAll();
         showToast("삭제한 배뭉침 기록을 복원했어요.");
       },
     });
@@ -2016,7 +2057,7 @@
       onConfirm: () => {
         state.contractions = [];
         saveMainData({ syncMode: "replace" });
-        renderContractionUI();
+        renderAll();
         showToast("배뭉침·진통 기록을 비웠어요.");
       },
     });
@@ -2155,11 +2196,26 @@
 
   function renderRecordTab(status = getInactivityStatus()) {
     renderStageGuidanceBanner(status);
+    updateContractionShortcutButton(status);
 
     const todayAll = getTodayAllRecords();
     const todayValid = getTodayValidKicks();
+    const todayContractions = getTodayContractions();
+    const timelineEntries = [
+      ...todayAll.map((kick) => ({
+        kind: "kick",
+        sortMs: new Date(kick.timestamp).getTime(),
+        data: kick,
+      })),
+      ...todayContractions.map((contraction) => ({
+        kind: "contraction",
+        sortMs: new Date(contraction.startTime).getTime(),
+        data: contraction,
+      })),
+    ].sort((a, b) => b.sortMs - a.sortMs);
+
     els.todayCountValue.textContent = String(todayValid.length);
-    els.timelineCountBadge.textContent = `${todayAll.length}건`;
+    els.timelineCountBadge.textContent = `${timelineEntries.length}건`;
 
     if (els.todayHiccupSub) {
       if (status.todayHiccupCount > 0) {
@@ -2195,7 +2251,7 @@
     }
 
     els.todayTimelineList.innerHTML = "";
-    if (todayAll.length === 0) {
+    if (timelineEntries.length === 0) {
       els.timelineEmptyState.classList.remove("hidden");
       return;
     }
@@ -2203,7 +2259,68 @@
     els.timelineEmptyState.classList.add("hidden");
     const fragment = document.createDocumentFragment();
 
-    todayAll.forEach((kick) => {
+    timelineEntries.forEach((entry) => {
+      if (entry.kind === "contraction") {
+        const contraction = entry.data;
+        const li = document.createElement("li");
+        li.className = "timeline-item is-contraction";
+
+        const left = document.createElement("div");
+        left.className = "timeline-left";
+
+        const dot = document.createElement("span");
+        dot.className = "timeline-dot is-contraction";
+
+        const info = document.createElement("div");
+        info.className = "timeline-info";
+
+        const top = document.createElement("div");
+        top.className = "timeline-top";
+
+        const timeEl = document.createElement("span");
+        timeEl.className = "timeline-time";
+        timeEl.textContent = formatKoreanTime(contraction.startTime);
+        top.appendChild(timeEl);
+
+        const typePill = document.createElement("span");
+        typePill.className = "tag-pill contraction-tag";
+        typePill.textContent = "배뭉침·진통";
+        top.appendChild(typePill);
+
+        const durationPill = document.createElement("span");
+        durationPill.className = "tag-pill contraction-duration-tag";
+        durationPill.textContent = formatDurationKorean(contraction.durationSec);
+        top.appendChild(durationPill);
+
+        if (contraction.intervalSec) {
+          const intervalPill = document.createElement("span");
+          intervalPill.className = "tag-pill contraction-interval-tag";
+          intervalPill.textContent = `이전 간격 ${formatDurationKorean(contraction.intervalSec)}`;
+          top.appendChild(intervalPill);
+        }
+
+        info.appendChild(top);
+        left.appendChild(dot);
+        left.appendChild(info);
+
+        const actions = document.createElement("div");
+        actions.className = "timeline-item-actions";
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "icon-delete-btn";
+        delBtn.textContent = "삭제";
+        delBtn.setAttribute("aria-label", `${formatKoreanTime(contraction.startTime)} 배뭉침 기록 삭제`);
+        delBtn.addEventListener("click", () => deleteContractionById(contraction.id));
+
+        actions.appendChild(delBtn);
+        li.appendChild(left);
+        li.appendChild(actions);
+        fragment.appendChild(li);
+        return;
+      }
+
+      const kick = entry.data;
       const isHiccup = kick.type === "hiccup";
       const li = document.createElement("li");
       li.className = isHiccup ? "timeline-item is-hiccup" : "timeline-item";
@@ -2551,6 +2668,18 @@
     return intervals;
   }
 
+  function extractUserWrittenMemo(rawMemo) {
+    if (typeof rawMemo !== "string") return "";
+    const trimmed = rawMemo.trim();
+    if (!trimmed) return "";
+    const autoPattern = /^10회 집중 측정(?:\s*\(\s*\d+\s*\/\s*\d+\s*\))?$/;
+    const parts = trimmed
+      .split(" / ")
+      .map((p) => p.trim())
+      .filter((p) => p && !autoPattern.test(p));
+    return parts.join(" / ");
+  }
+
   function formatShortMonthDay(date) {
     return `${date.getMonth() + 1}/${date.getDate()}`;
   }
@@ -2636,7 +2765,16 @@
     const tagFrequency = Object.entries(tagCountsMap).sort((a, b) => b[1] - a[1]);
 
     const noteItems = recentAllKicks
-      .filter((k) => (k.tags && k.tags.length > 0) || k.memo)
+      .map((k) => {
+        const userMemo = extractUserWrittenMemo(k.memo);
+        const hasTags = Array.isArray(k.tags) && k.tags.length > 0;
+        if (!hasTags && !userMemo) return null;
+        return {
+          ...k,
+          memo: userMemo,
+        };
+      })
+      .filter(Boolean)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     // 배뭉침·진통 이력 요약 (객관적 수치만 요약)
@@ -4087,6 +4225,12 @@
     els.recordKickBtn.addEventListener("click", handleQuickKickRecord);
     if (els.recordHiccupBtn) {
       els.recordHiccupBtn.addEventListener("click", handleHiccupRecord);
+    }
+    if (els.recordContractionShortcutBtn) {
+      els.recordContractionShortcutBtn.addEventListener("click", () => {
+        switchSessionSubmode("contraction");
+        switchTab("tab-session");
+      });
     }
     if (els.closeHiccupTipBtn) {
       els.closeHiccupTipBtn.addEventListener("click", () => {

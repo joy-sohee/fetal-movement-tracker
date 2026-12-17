@@ -207,12 +207,17 @@
               </button>
             </div>
 
-            <!-- 딸꾹질(Hiccups) 분리 버튼 -->
+            <!-- 딸꾹질(Hiccups) 분리 버튼 & 만삭(36주+) 배뭉침·진통 보조 버튼 -->
             <div class="hiccup-action-row">
               <button type="button" class="hiccup-btn" id="recordHiccupBtn">
                 <span class="hiccup-icon" aria-hidden="true">🫧</span>
                 <span>딸꾹질 기록</span>
-                <span class="hiccup-sub-badge">태동 횟수 제외</span>
+                <span class="hiccup-sub-badge">횟수 제외</span>
+              </button>
+              <button type="button" class="contraction-shortcut-btn hidden" id="recordContractionShortcutBtn">
+                <span class="contraction-shortcut-icon" aria-hidden="true">⏱️</span>
+                <span id="recordContractionShortcutLabel">배뭉침·진통 재기</span>
+                <span class="contraction-shortcut-badge hidden" id="recordContractionShortcutElapsed">00:00</span>
               </button>
             </div>
 
@@ -234,11 +239,11 @@
 
         <div class="record-secondary-col">
           <!-- 오늘의 기록 타임라인 -->
-          <section class="card timeline-card" aria-label="오늘의 태동 타임라인">
+          <section class="card timeline-card" aria-label="오늘의 기록 타임라인">
             <div class="card-header">
               <div>
                 <h2 class="card-title">오늘의 기록 타임라인</h2>
-                <p class="card-desc">연속 움직임 묶기·딸꾹질 구분이 함께 표시돼요</p>
+                <p class="card-desc">연속 움직임·딸꾹질·배뭉침 기록이 시간순으로 표시돼요</p>
               </div>
               <span class="badge-soft" id="timelineCountBadge">0건</span>
             </div>
