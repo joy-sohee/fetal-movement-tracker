@@ -47,6 +47,8 @@ import kotlin.math.roundToInt
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var rootLayout: LinearLayout
+    private lateinit var dividerView: View
     private lateinit var adBannerContainer: LinearLayout
     private lateinit var adView: AdView
     private lateinit var repository: FetalMovementRepository
@@ -169,7 +171,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val rootLayout = LinearLayout(this).apply {
+        rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFFFFF9F5.toInt())
             layoutParams = ViewGroup.LayoutParams(
@@ -187,7 +189,7 @@ class MainActivity : AppCompatActivity() {
             )
         )
 
-        val dividerView = View(this).apply {
+        dividerView = View(this).apply {
             setBackgroundColor(0xFFF2E4DC.toInt())
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -255,6 +257,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(rootLayout)
+        applyNativeThemeChrome(repository.getTheme())
         repository.addChangeListener(repoChangeListener)
 
         MobileAds.initialize(this) {
@@ -333,6 +336,21 @@ class MainActivity : AppCompatActivity() {
         return (value * resources.displayMetrics.density).roundToInt()
     }
 
+    private fun applyNativeThemeChrome(theme: String) {
+        val (bgColor, borderColor) = when (FetalMovementRepository.normalizeTheme(theme)) {
+            "lavender" -> 0xFFFAF8FF.toInt() to 0xFFE6DDF3.toInt()
+            "sage" -> 0xFFF5FBF8.toInt() to 0xFFD9EAE3.toInt()
+            "sky" -> 0xFFF5FAFF.toInt() to 0xFFDCE7F4.toInt()
+            else -> 0xFFFFF9F5.toInt() to 0xFFF2E4DC.toInt()
+        }
+        window.statusBarColor = bgColor
+        window.navigationBarColor = bgColor
+        if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgColor)
+        if (::webView.isInitialized) webView.setBackgroundColor(bgColor)
+        if (::adBannerContainer.isInitialized) adBannerContainer.setBackgroundColor(bgColor)
+        if (::dividerView.isInitialized) dividerView.setBackgroundColor(borderColor)
+    }
+
     private fun notifyWebNativeDataUpdated() {
         if (!isWebPageLoaded) return
         webView.evaluateJavascript(
@@ -405,6 +423,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun syncPrefsFromWeb(prefsJson: String) {
             repository.syncPrefsFromWeb(prefsJson)
+            val updatedTheme = repository.getTheme()
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    applyNativeThemeChrome(updatedTheme)
+                }
+            }
             FetalMovementWidgetProvider.updateAllWidgets(applicationContext)
             FetalMovementWorkScheduler.ensurePeriodicWork(applicationContext)
             FetalMovementWorkScheduler.rescheduleThresholdCheck(applicationContext)

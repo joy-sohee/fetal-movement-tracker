@@ -662,6 +662,7 @@
         sleepEnabled: Boolean(state.userProfile.sleepWindow.enabled),
         sleepStart: state.userProfile.sleepWindow.start || "23:00",
         sleepEnd: state.userProfile.sleepWindow.end || "07:30",
+        theme: normalizeTheme(state.prefs.theme),
       });
       bridge.syncPrefsFromWeb(payload);
     } catch (err) {
@@ -734,6 +735,10 @@
           }
           if (typeof nativeState.prefs.nativeNotifyEnabled === "boolean") {
             state.prefs.browserNotifyEnabled = nativeState.prefs.nativeNotifyEnabled;
+          }
+          if (typeof nativeState.prefs.theme === "string" && THEMES[nativeState.prefs.theme]) {
+            state.prefs.theme = nativeState.prefs.theme;
+            applyTheme(state.prefs.theme);
           }
           savePrefs({ skipAndroidSync: true });
         } else {

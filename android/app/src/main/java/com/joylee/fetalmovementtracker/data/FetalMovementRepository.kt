@@ -159,7 +159,8 @@ data class NativePrefs(
     val babyNickname: String = "",
     val sleepEnabled: Boolean = true,
     val sleepStart: String = "23:00",
-    val sleepEnd: String = "07:30"
+    val sleepEnd: String = "07:30",
+    val theme: String = FetalMovementRepository.DEFAULT_THEME
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("alertThresholdHours", alertThresholdHours)
@@ -169,6 +170,7 @@ data class NativePrefs(
         put("sleepEnabled", sleepEnabled)
         put("sleepStart", sleepStart)
         put("sleepEnd", sleepEnd)
+        put("theme", FetalMovementRepository.normalizeTheme(theme))
     }
 }
 
@@ -183,7 +185,8 @@ data class InactivityStatus(
     val isOverdue: Boolean,
     val cycleKey: String,
     val hasWatchBaseline: Boolean,
-    val babyNickname: String = ""
+    val babyNickname: String = "",
+    val theme: String = FetalMovementRepository.DEFAULT_THEME
 )
 
 class FetalMovementRepository private constructor(context: Context) {
@@ -256,6 +259,10 @@ class FetalMovementRepository private constructor(context: Context) {
         synchronized(lock) {
             return readPrefsLocked()
         }
+    }
+
+    fun getTheme(): String {
+        return normalizeTheme(getPrefs().theme)
     }
 
     fun addWidgetKick(nowMs: Long = System.currentTimeMillis()): KickRecord {
@@ -361,6 +368,12 @@ class FetalMovementRepository private constructor(context: Context) {
             val sleepEnabled = if (obj.has("sleepEnabled")) obj.optBoolean("sleepEnabled", current.sleepEnabled) else current.sleepEnabled
             val sleepStart = if (obj.has("sleepStart")) obj.optString("sleepStart", "23:00").ifBlank { "23:00" } else current.sleepStart
             val sleepEnd = if (obj.has("sleepEnd")) obj.optString("sleepEnd", "07:30").ifBlank { "07:30" } else current.sleepEnd
+            val theme = if (obj.has("theme") && !obj.isNull("theme")) {
+                val rawTheme = obj.optString("theme", "").trim().lowercase()
+                if (rawTheme in SUPPORTED_THEMES) rawTheme else current.theme
+            } else {
+                current.theme
+            }
 
             val updated = NativePrefs(
                 alertThresholdHours = threshold,
@@ -369,7 +382,8 @@ class FetalMovementRepository private constructor(context: Context) {
                 babyNickname = babyNickname,
                 sleepEnabled = sleepEnabled,
                 sleepStart = sleepStart,
-                sleepEnd = sleepEnd
+                sleepEnd = sleepEnd,
+                theme = normalizeTheme(theme)
             )
             prefs.edit().putString(KEY_PREFS_JSON, updated.toJson().toString()).commit()
         }
@@ -485,6 +499,7 @@ class FetalMovementRepository private constructor(context: Context) {
             val thresholdMs = thresholdHours * 3600_000L
             val inSleep = isWithinSleepWindow(nowMs, currentPrefs)
             val stageAllowsAlerts = alertsAllowedForStage(nowMs, currentPrefs.edd)
+            val theme = normalizeTheme(currentPrefs.theme)
 
             if (latestKickPair != null) {
                 val (latestKick, latestMs) = latestKickPair
@@ -514,7 +529,8 @@ class FetalMovementRepository private constructor(context: Context) {
                     isOverdue = isOverdue,
                     cycleKey = "kick_${latestKick.id}_$thresholdHours",
                     hasWatchBaseline = false,
-                    babyNickname = currentPrefs.babyNickname
+                    babyNickname = currentPrefs.babyNickname,
+                    theme = theme
                 )
             }
 
@@ -541,7 +557,8 @@ class FetalMovementRepository private constructor(context: Context) {
                     isOverdue = isOverdue,
                     cycleKey = "watch_${todayKey}_$thresholdHours",
                     hasWatchBaseline = true,
-                    babyNickname = currentPrefs.babyNickname
+                    babyNickname = currentPrefs.babyNickname,
+                    theme = theme
                 )
             }
 
@@ -556,7 +573,8 @@ class FetalMovementRepository private constructor(context: Context) {
                 isOverdue = false,
                 cycleKey = "empty_$todayKey",
                 hasWatchBaseline = false,
-                babyNickname = currentPrefs.babyNickname
+                babyNickname = currentPrefs.babyNickname,
+                theme = theme
             )
         }
     }
@@ -595,6 +613,7 @@ class FetalMovementRepository private constructor(context: Context) {
             val sleepEnabled = obj.optBoolean("sleepEnabled", true)
             val sleepStart = obj.optString("sleepStart", "23:00").ifBlank { "23:00" }
             val sleepEnd = obj.optString("sleepEnd", "07:30").ifBlank { "07:30" }
+            val theme = normalizeTheme(obj.optString("theme", DEFAULT_THEME))
             NativePrefs(
                 alertThresholdHours = threshold,
                 nativeNotifyEnabled = notifyEnabled,
@@ -602,7 +621,8 @@ class FetalMovementRepository private constructor(context: Context) {
                 babyNickname = babyNickname,
                 sleepEnabled = sleepEnabled,
                 sleepStart = sleepStart,
-                sleepEnd = sleepEnd
+                sleepEnd = sleepEnd,
+                theme = theme
             )
         } catch (_: Exception) {
             NativePrefs()
@@ -650,6 +670,14 @@ class FetalMovementRepository private constructor(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_THEME = "coral"
+        val SUPPORTED_THEMES = setOf("coral", "lavender", "sage", "sky")
+
+        fun normalizeTheme(raw: String?): String {
+            val candidate = raw?.trim()?.lowercase()
+            return if (candidate != null && candidate in SUPPORTED_THEMES) candidate else DEFAULT_THEME
+        }
+
         private const val PREFS_NAME = "fetal_movement_native_store"
         private const val KEY_DATA_JSON = "data_json"
         private const val KEY_PENDING_WIDGET_KICKS = "pending_widget_kicks_json"

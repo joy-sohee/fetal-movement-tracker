@@ -70,6 +70,63 @@ class FetalMovementWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_ADD_KICK = "com.joylee.fetalmovementtracker.ACTION_ADD_KICK"
         const val ACTION_REFRESH_WIDGET = "com.joylee.fetalmovementtracker.ACTION_REFRESH_WIDGET"
+        private const val OVERDUE_COLOR = 0xFFD46A6A.toInt()
+
+        private data class WidgetThemePalette(
+            val rootBgNormalRes: Int,
+            val infoBoxBgRes: Int,
+            val badgeBgRes: Int,
+            val kickButtonBgRes: Int,
+            val heartIconRes: Int,
+            val textMainColor: Int,
+            val textMutedColor: Int,
+            val accentTextColor: Int
+        )
+
+        private fun paletteForTheme(theme: String): WidgetThemePalette {
+            return when (FetalMovementRepository.normalizeTheme(theme)) {
+                "lavender" -> WidgetThemePalette(
+                    rootBgNormalRes = R.drawable.widget_bg_normal_lavender,
+                    infoBoxBgRes = R.drawable.widget_info_box_bg_lavender,
+                    badgeBgRes = R.drawable.widget_badge_normal_lavender,
+                    kickButtonBgRes = R.drawable.widget_btn_kick_lavender,
+                    heartIconRes = R.drawable.ic_widget_heart_lavender,
+                    textMainColor = 0xFF342E3F.toInt(),
+                    textMutedColor = 0xFF746B85.toInt(),
+                    accentTextColor = 0xFF7B5EC2.toInt()
+                )
+                "sage" -> WidgetThemePalette(
+                    rootBgNormalRes = R.drawable.widget_bg_normal_sage,
+                    infoBoxBgRes = R.drawable.widget_info_box_bg_sage,
+                    badgeBgRes = R.drawable.widget_badge_normal_sage,
+                    kickButtonBgRes = R.drawable.widget_btn_kick_sage,
+                    heartIconRes = R.drawable.ic_widget_heart_sage,
+                    textMainColor = 0xFF2B3B36.toInt(),
+                    textMutedColor = 0xFF657A73.toInt(),
+                    accentTextColor = 0xFF488574.toInt()
+                )
+                "sky" -> WidgetThemePalette(
+                    rootBgNormalRes = R.drawable.widget_bg_normal_sky,
+                    infoBoxBgRes = R.drawable.widget_info_box_bg_sky,
+                    badgeBgRes = R.drawable.widget_badge_normal_sky,
+                    kickButtonBgRes = R.drawable.widget_btn_kick_sky,
+                    heartIconRes = R.drawable.ic_widget_heart_sky,
+                    textMainColor = 0xFF2A3746.toInt(),
+                    textMutedColor = 0xFF66778B.toInt(),
+                    accentTextColor = 0xFF487EB8.toInt()
+                )
+                else -> WidgetThemePalette(
+                    rootBgNormalRes = R.drawable.widget_bg_normal,
+                    infoBoxBgRes = R.drawable.widget_info_box_bg,
+                    badgeBgRes = R.drawable.widget_badge_normal,
+                    kickButtonBgRes = R.drawable.widget_btn_kick,
+                    heartIconRes = R.drawable.ic_widget_heart,
+                    textMainColor = 0xFF3D312E.toInt(),
+                    textMutedColor = 0xFF82716C.toInt(),
+                    accentTextColor = 0xFF579385.toInt()
+                )
+            }
+        }
 
         fun updateAllWidgets(context: Context) {
             val appContext = context.applicationContext
@@ -87,7 +144,17 @@ class FetalMovementWidgetProvider : AppWidgetProvider() {
         private fun buildRemoteViews(context: Context): RemoteViews {
             val repo = FetalMovementRepository.getInstance(context)
             val status = repo.getInactivityStatus()
+            val palette = paletteForTheme(status.theme)
             val views = RemoteViews(context.packageName, R.layout.widget_fetal_movement)
+
+            views.setImageViewResource(R.id.widgetHeartIcon, palette.heartIconRes)
+            views.setInt(R.id.widgetInfoArea, "setBackgroundResource", palette.infoBoxBgRes)
+            views.setInt(R.id.widgetKickButton, "setBackgroundResource", palette.kickButtonBgRes)
+            views.setInt(R.id.widgetOpenHint, "setBackgroundResource", palette.badgeBgRes)
+            views.setTextColor(R.id.widgetTitle, palette.textMainColor)
+            views.setTextColor(R.id.widgetTodayCount, palette.textMainColor)
+            views.setTextColor(R.id.widgetLastTimeText, palette.textMutedColor)
+            views.setTextColor(R.id.widgetOpenHint, palette.accentTextColor)
 
             views.setTextViewText(R.id.widgetTodayCount, "오늘 ${status.todayCount}회")
 
@@ -107,12 +174,12 @@ class FetalMovementWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widgetAlertBadge, "${status.thresholdHours}시간 초과")
                 views.setViewVisibility(R.id.widgetAlertBadge, View.VISIBLE)
                 views.setViewVisibility(R.id.widgetOpenHint, View.GONE)
-                views.setTextColor(R.id.widgetElapsedText, 0xFFD46A6A.toInt())
+                views.setTextColor(R.id.widgetElapsedText, OVERDUE_COLOR)
             } else {
-                views.setInt(R.id.widgetRoot, "setBackgroundResource", R.drawable.widget_bg_normal)
+                views.setInt(R.id.widgetRoot, "setBackgroundResource", palette.rootBgNormalRes)
                 views.setViewVisibility(R.id.widgetAlertBadge, View.GONE)
                 views.setViewVisibility(R.id.widgetOpenHint, View.VISIBLE)
-                val normalColor = if (status.latestKick != null) 0xFF579385.toInt() else 0xFF82716C.toInt()
+                val normalColor = if (status.latestKick != null) palette.accentTextColor else palette.textMutedColor
                 views.setTextColor(R.id.widgetElapsedText, normalColor)
             }
 
