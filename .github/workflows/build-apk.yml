@@ -33,11 +33,18 @@ jobs:
           (yes || true) | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
-      - name: Cache Android debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-v1
+      - name: Restore Android debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error::DEBUG_KEYSTORE_BASE64 secret is missing. Refusing to build with an ephemeral debug keystore."
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > android/app/debug.keystore
+          cp android/app/debug.keystore "$HOME/.android/debug.keystore"
+          keytool -list -keystore android/app/debug.keystore -storepass android -alias androiddebugkey
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -51,6 +58,7 @@ jobs:
       - name: Prepare APK artifacts
         run: |
           test -f android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk fetal-movement-tracker-debug.apk
           cp android/app/build/outputs/apk/debug/app-debug.apk fetal-movement-tracker.apk
           ls -lh fetal-movement-tracker*.apk

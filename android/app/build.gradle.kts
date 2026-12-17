@@ -8,14 +8,30 @@ android {
     compileSdk = 34
 
     defaultConfig {
+        val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
         applicationId = "com.joylee.fetalmovementtracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = if (ciRunNumber != null) 100 + ciRunNumber else 100
+        versionName = if (ciRunNumber != null) "1.0.$ciRunNumber" else "1.0.0-local"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val fixedDebugKeystore = file("debug.keystore")
+            if (fixedDebugKeystore.exists()) {
+                storeFile = fixedDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
