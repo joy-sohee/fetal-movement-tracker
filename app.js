@@ -120,6 +120,7 @@
 
     // 주수별 맞춤 안내 배너
     els.stageGuidanceBanner = document.getElementById("stageGuidanceBanner");
+    els.stageGuideBtn = document.getElementById("stageGuideBtn");
     els.stageModeBadge = document.getElementById("stageModeBadge");
     els.stageBannerActionBtn = document.getElementById("stageBannerActionBtn");
     els.stageBannerTitle = document.getElementById("stageBannerTitle");
@@ -300,6 +301,16 @@
     els.twoHourModalCallLink = document.getElementById("twoHourModalCallLink");
     els.twoHourModalSummaryBtn = document.getElementById("twoHourModalSummaryBtn");
     els.twoHourModalCloseBtn = document.getElementById("twoHourModalCloseBtn");
+
+    // 주수별 태동 가이드 모달
+    els.stageGuideModal = document.getElementById("stageGuideModal");
+    els.stageGuideSubtitle = document.getElementById("stageGuideSubtitle");
+    els.stageGuideUnsetNotice = document.getElementById("stageGuideUnsetNotice");
+    els.stageGuideSetEddBtn = document.getElementById("stageGuideSetEddBtn");
+    els.stageGuideList = document.getElementById("stageGuideList");
+    els.stageGuideCloseTopBtn = document.getElementById("stageGuideCloseTopBtn");
+    els.stageGuideEditWeekBtn = document.getElementById("stageGuideEditWeekBtn");
+    els.stageGuideCloseBtn = document.getElementById("stageGuideCloseBtn");
 
     // 네비게이션 & 모달 & 토스트
     els.navItems = document.querySelectorAll(".nav-item");
@@ -3047,6 +3058,58 @@
     if (els.twoHourAlertModal) els.twoHourAlertModal.classList.add("hidden");
   }
 
+  function openStageGuideModal() {
+    if (!els.stageGuideModal || isWidgetMode) return;
+    const stage = getGestationalStageInfo();
+    const stageTitles = {
+      early: "태동 인지 초기",
+      pattern: "패턴 형성기",
+      standard: "표준 관리기",
+      late: "만삭·대기기",
+    };
+
+    if (els.stageGuideSubtitle) {
+      if (stage.key === "unset" || !stage.ga) {
+        els.stageGuideSubtitle.textContent = "주수에 따른 태동 변화와 앱의 맞춤 동작 방식을 한눈에 비교해 보세요.";
+      } else if (stage.ga.weeks < 16) {
+        els.stageGuideSubtitle.textContent = `현재 임신 ${stage.ga.weeks}주 ${stage.ga.days}일이에요. 본격적인 태동 인지 전 단계로 ‘태동 인지 초기’ 모드가 적용 중입니다.`;
+      } else {
+        els.stageGuideSubtitle.textContent = `현재 임신 ${stage.ga.weeks}주 ${stage.ga.days}일 · ${stageTitles[stage.key] || "맞춤"} 모드로 동작하고 있어요.`;
+      }
+    }
+
+    if (els.stageGuideUnsetNotice) {
+      els.stageGuideUnsetNotice.classList.toggle("hidden", stage.key !== "unset");
+    }
+
+    if (els.stageGuideEditWeekBtn) {
+      els.stageGuideEditWeekBtn.textContent = stage.key === "unset" ? "주수 설정하기" : "주수 설정 변경";
+    }
+
+    if (els.stageGuideList) {
+      const items = els.stageGuideList.querySelectorAll(".stage-guide-item");
+      items.forEach((item) => {
+        const isCurrent = item.dataset.stageKey === stage.key;
+        item.classList.toggle("is-current", isCurrent);
+        if (isCurrent) {
+          item.setAttribute("aria-current", "true");
+        } else {
+          item.removeAttribute("aria-current");
+        }
+        const pill = item.querySelector(".stage-current-pill");
+        if (pill) pill.classList.toggle("hidden", !isCurrent);
+      });
+    }
+
+    const card = els.stageGuideModal.querySelector(".stage-guide-card");
+    if (card) card.scrollTop = 0;
+    els.stageGuideModal.classList.remove("hidden");
+  }
+
+  function closeStageGuideModal() {
+    if (els.stageGuideModal) els.stageGuideModal.classList.add("hidden");
+  }
+
   // 내보내기 / 가져오기 / 초기화
   function handleExportJson() {
     const payload = {
@@ -3486,6 +3549,10 @@
       els.headerStageBtn.addEventListener("click", openOnboardingModal);
     }
 
+    if (els.stageGuideBtn) {
+      els.stageGuideBtn.addEventListener("click", openStageGuideModal);
+    }
+
     els.activeSessionPill.addEventListener("click", () => switchTab("tab-session"));
 
     els.feelingChips.addEventListener("click", (e) => {
@@ -3651,6 +3718,50 @@
     if (els.twoHourModalCloseBtn) {
       els.twoHourModalCloseBtn.addEventListener("click", closeTwoHourAlertModal);
     }
+
+    // 주수별 태동 가이드 모달
+    if (els.stageGuideCloseTopBtn) {
+      els.stageGuideCloseTopBtn.addEventListener("click", closeStageGuideModal);
+    }
+    if (els.stageGuideCloseBtn) {
+      els.stageGuideCloseBtn.addEventListener("click", closeStageGuideModal);
+    }
+    if (els.stageGuideSetEddBtn) {
+      els.stageGuideSetEddBtn.addEventListener("click", () => {
+        closeStageGuideModal();
+        openOnboardingModal();
+      });
+    }
+    if (els.stageGuideEditWeekBtn) {
+      els.stageGuideEditWeekBtn.addEventListener("click", () => {
+        closeStageGuideModal();
+        openOnboardingModal();
+      });
+    }
+    if (els.stageGuideModal) {
+      els.stageGuideModal.addEventListener("click", (e) => {
+        if (e.target === els.stageGuideModal) closeStageGuideModal();
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (els.twoHourAlertModal && !els.twoHourAlertModal.classList.contains("hidden")) {
+        closeTwoHourAlertModal();
+        return;
+      }
+      if (els.stageGuideModal && !els.stageGuideModal.classList.contains("hidden")) {
+        closeStageGuideModal();
+        return;
+      }
+      if (els.onboardingModal && !els.onboardingModal.classList.contains("hidden")) {
+        closeOnboardingModal(true);
+        return;
+      }
+      if (els.confirmModal && !els.confirmModal.classList.contains("hidden")) {
+        closeModal();
+      }
+    });
 
     // 데이터 관리
     els.exportJsonBtn.addEventListener("click", handleExportJson);
@@ -3992,6 +4103,10 @@
         handleBackPress() {
           if (els.twoHourAlertModal && !els.twoHourAlertModal.classList.contains("hidden")) {
             closeTwoHourAlertModal();
+            return true;
+          }
+          if (els.stageGuideModal && !els.stageGuideModal.classList.contains("hidden")) {
+            closeStageGuideModal();
             return true;
           }
           if (els.onboardingModal && !els.onboardingModal.classList.contains("hidden")) {

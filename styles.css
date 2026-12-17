@@ -2048,6 +2048,7 @@ body.widget-mode {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -2056,6 +2057,57 @@ body.widget-mode {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.stage-badge-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--sage-soft);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.stage-badge-btn:hover {
+  border-color: var(--sage);
+  box-shadow: 0 3px 10px var(--sage-shadow);
+}
+
+.stage-badge-btn:active {
+  transform: scale(0.98);
+}
+
+.stage-badge-btn:focus-visible {
+  outline: 2px solid var(--sage-deep);
+  outline-offset: 2px;
+}
+
+.stage-badge-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--sage-soft);
+  color: var(--sage-deep);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stage-badge-q {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: #FFFFFF;
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .stage-action-link {
@@ -3231,5 +3283,251 @@ body.widget-mode {
 
   .legal-card {
     padding: 26px 28px;
+  }
+}
+
+/* 임신 주수별 태동 가이드 모달 */
+.stage-guide-card {
+  max-width: 500px;
+  padding: 20px;
+}
+
+.stage-guide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stage-guide-title-wrap {
+  min-width: 0;
+}
+
+.stage-guide-header .modal-title {
+  margin-bottom: 4px;
+}
+
+.stage-guide-subtitle {
+  margin: 0;
+}
+
+.stage-guide-close-icon {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.stage-guide-close-icon:hover {
+  background: var(--bg-soft);
+  color: var(--text-main);
+  border-color: var(--rose-soft);
+}
+
+.stage-guide-unset-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft-rose);
+  border: 1px solid var(--rose-soft);
+}
+
+.stage-guide-unset-notice p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-main);
+  line-height: 1.48;
+}
+
+.stage-guide-set-edd-btn {
+  align-self: flex-start;
+  border: 1px solid var(--rose-soft);
+  background: var(--bg-card);
+  color: var(--rose-deep);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stage-guide-set-edd-btn:hover {
+  background: var(--bg-soft);
+}
+
+.stage-guide-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stage-guide-item {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  padding: 12px 13px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stage-guide-item.is-current {
+  border-width: 1.5px;
+  border-color: var(--rose);
+  background: linear-gradient(180deg, var(--bg-card) 0%, var(--bg-soft-rose) 100%);
+  box-shadow: 0 6px 18px var(--rose-focus);
+}
+
+.stage-guide-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.stage-guide-item-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stage-guide-week {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.stage-guide-item.is-current .stage-guide-week {
+  background: var(--bg-card);
+  color: var(--rose-deep);
+  border: 1px solid var(--rose-soft);
+}
+
+.stage-guide-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.stage-current-pill {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--rose);
+  color: #FFFFFF;
+  font-size: 0.69rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.stage-guide-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.stage-guide-point {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+}
+
+.stage-guide-label {
+  font-size: 0.71rem;
+  font-weight: 800;
+  color: var(--sage-deep);
+  background: var(--bg-soft-sage);
+  border-radius: 6px;
+  padding: 2px 6px;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.stage-guide-item.is-current .stage-guide-label {
+  color: var(--rose-deep);
+  background: var(--bg-card);
+  border: 1px solid var(--rose-soft);
+}
+
+.stage-guide-point p {
+  margin: 0;
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  line-height: 1.48;
+}
+
+.stage-guide-item.is-current .stage-guide-point p {
+  color: var(--text-main);
+}
+
+.stage-guide-sources {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-soft-sage);
+  border: 1px solid var(--sage-soft);
+}
+
+.stage-guide-sources-title {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--sage-deep);
+}
+
+.stage-guide-sources-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.73rem;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.stage-guide-disclaimer {
+  margin-top: 10px;
+  margin-bottom: 14px;
+  line-height: 1.5;
+}
+
+.stage-guide-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 420px) {
+  .stage-guide-card {
+    padding: 16px;
+  }
+
+  .stage-guide-point {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+
+  .stage-guide-label {
+    justify-self: start;
   }
 }

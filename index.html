@@ -102,7 +102,10 @@
           <section class="stage-banner" id="stageGuidanceBanner" aria-label="임신 주수별 태동 가이드">
             <div class="stage-banner-top">
               <div class="stage-banner-badge-wrap">
-                <span class="badge-sage" id="stageModeBadge">맞춤 가이드</span>
+                <button type="button" class="badge-sage stage-badge-btn" id="stageGuideBtn" aria-haspopup="dialog" aria-controls="stageGuideModal" title="임신 주수별 태동 특징과 앱 안내 보기">
+                  <span id="stageModeBadge">맞춤 가이드</span>
+                  <span class="stage-badge-hint" aria-hidden="true"><span class="stage-badge-q">?</span><span>안내</span></span>
+                </button>
               </div>
               <button type="button" class="stage-action-link hidden" id="stageBannerActionBtn">설정하기</button>
             </div>
@@ -968,6 +971,126 @@
         <a href="#" class="btn-primary-rose hidden" id="twoHourModalCallLink">산부인과 바로 전화하기</a>
         <button type="button" class="btn-primary-sage" id="twoHourModalSummaryBtn">오늘 기록 요약 보기</button>
         <button type="button" class="btn-outline" id="twoHourModalCloseBtn">계속 지켜보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 임신 주수별 태동 가이드 모달 -->
+  <div class="modal-backdrop hidden" id="stageGuideModal" role="dialog" aria-modal="true" aria-labelledby="stageGuideTitle">
+    <div class="modal-card modal-card-wide stage-guide-card">
+      <div class="stage-guide-header">
+        <div class="stage-guide-title-wrap">
+          <h3 class="modal-title" id="stageGuideTitle">임신 주수별 태동 가이드</h3>
+          <p class="modal-subtitle-text stage-guide-subtitle" id="stageGuideSubtitle">
+            주수에 따른 태동 변화와 앱의 맞춤 동작 방식을 한눈에 비교해 보세요.
+          </p>
+        </div>
+        <button type="button" class="stage-guide-close-icon" id="stageGuideCloseTopBtn" aria-label="주수별 태동 가이드 닫기">✕</button>
+      </div>
+
+      <div class="stage-guide-unset-notice hidden" id="stageGuideUnsetNotice" role="note">
+        <p>현재 출산예정일(EDD)이 설정되지 않아 <strong>표준 모드</strong>로 동작하고 있어요. 예정일을 입력하면 현재 주수에 맞는 단계가 자동으로 강조됩니다.</p>
+        <button type="button" class="stage-guide-set-edd-btn" id="stageGuideSetEddBtn">출산예정일 설정하기</button>
+      </div>
+
+      <div class="stage-guide-list" id="stageGuideList">
+        <article class="stage-guide-item" data-stage-key="early">
+          <div class="stage-guide-item-head">
+            <div class="stage-guide-item-title-row">
+              <span class="stage-guide-week">16~23주</span>
+              <strong class="stage-guide-name">태동 인지 초기</strong>
+            </div>
+            <span class="stage-current-pill hidden">현재 시기</span>
+          </div>
+          <div class="stage-guide-item-body">
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">태동 특징</span>
+              <p>아기가 아직 작고 양수가 많아 보글보글·톡톡처럼 미세하게 느껴지거나, 하루 중 느껴지지 않는 날도 흔해요.</p>
+            </div>
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">앱 내 동작</span>
+              <p>불안 유발을 막기 위해 미기록 경고 알림이 자동 비활성화되며, 자유 기록·다이어리 모드로 움직임 느낌을 편하게 남길 수 있어요.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="stage-guide-item" data-stage-key="pattern">
+          <div class="stage-guide-item-head">
+            <div class="stage-guide-item-title-row">
+              <span class="stage-guide-week">24~27주</span>
+              <strong class="stage-guide-name">패턴 형성기</strong>
+            </div>
+            <span class="stage-current-pill hidden">현재 시기</span>
+          </div>
+          <div class="stage-guide-item-body">
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">태동 특징</span>
+              <p>아기의 수면·활동 주기(약 20~40분)가 자리 잡기 시작하지만, 아기 자세에 따라 움직임이 둔하게 느껴질 수도 있어요.</p>
+            </div>
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">앱 내 동작</span>
+              <p>강제 2시간 경고 대신 부드러운 ‘가벼운 태동 체크인’만 표시하며, 최근 기록으로 아기가 활발한 시간대(골든 타임)를 찾아 안내해요.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="stage-guide-item" data-stage-key="standard">
+          <div class="stage-guide-item-head">
+            <div class="stage-guide-item-title-row">
+              <span class="stage-guide-week">28~35주</span>
+              <strong class="stage-guide-name">표준 관리기</strong>
+            </div>
+            <span class="stage-current-pill hidden">현재 시기</span>
+          </div>
+          <div class="stage-guide-item-body">
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">태동 특징</span>
+              <p>태동 패턴이 뚜렷해지고 매일 일정한 움직임을 규칙적으로 확인하는 것이 중요해지는 시기예요.</p>
+            </div>
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">앱 내 동작</span>
+              <p>활동 시간대(취침 방해금지 제외) 미기록 공백 리마인드가 켜지며, 2시간 내 10회 집중 측정(1시간 낮잠 안내·2시간 미달 시 상담 권고)을 권장해요.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="stage-guide-item" data-stage-key="late">
+          <div class="stage-guide-item-head">
+            <div class="stage-guide-item-title-row">
+              <span class="stage-guide-week">36주 이후</span>
+              <strong class="stage-guide-name">만삭·대기기</strong>
+            </div>
+            <span class="stage-current-pill hidden">현재 시기</span>
+          </div>
+          <div class="stage-guide-item-body">
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">태동 특징</span>
+              <p>자궁 공간이 좁아져 세게 차기보다 묵직하게 미는 움직임(꿈틀거림·밀어내기)이 늘어나지만, 출산 직전까지 움직임은 계속돼요.</p>
+            </div>
+            <div class="stage-guide-point">
+              <span class="stage-guide-label">앱 내 동작</span>
+              <p>미기록 리마인드와 10회 집중 측정 기준은 28주 이후와 동일하며, 오늘 기록 배너와 집중 측정 탭에서 배뭉침 타이머를 바로 이용할 수 있어요.</p>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <div class="stage-guide-sources" aria-label="참고 기준 출처">
+        <strong class="stage-guide-sources-title">참고 기준 출처</strong>
+        <ul class="stage-guide-sources-list">
+          <li>대한산부인과학회 · 임신 중 태동 관찰 및 10회 태동 측정 안내</li>
+          <li>보건복지부 · 인구보건복지협회 모자보건 및 임산부 건강관리 안내</li>
+          <li>ACOG / NHS · 임신 주수별 태동 변화 및 자가 관찰 참고 가이드</li>
+        </ul>
+      </div>
+
+      <div class="medical-notice stage-guide-disclaimer" role="note">
+        <strong>비의료기기 · 자가 관찰 참고용 면책 고지:</strong> 본 안내는 일반적인 주수별 참고 정보이며 의료기기 진단이나 전문의 상담을 대체하지 않습니다. 단태아 기준이며 태동 감소 등 이상이 느껴지면 즉시 산부인과에 문의하세요.
+      </div>
+
+      <div class="modal-actions stage-guide-actions">
+        <button type="button" class="btn-outline" id="stageGuideEditWeekBtn">주수 설정 변경</button>
+        <button type="button" class="btn-primary-sage" id="stageGuideCloseBtn">닫기</button>
       </div>
     </div>
   </div>
