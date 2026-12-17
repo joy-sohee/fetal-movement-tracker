@@ -296,12 +296,12 @@
     // 독립 미니 위젯 뷰 (?widget=1)
     els.standaloneWidgetView = document.getElementById("standaloneWidgetView");
     els.standaloneRefs = {
+      card: document.getElementById("standaloneWidgetCard"),
+      title: document.getElementById("standaloneTitle"),
       alertBox: document.getElementById("standaloneAlertBox"),
-      alertTitle: document.getElementById("standaloneAlertTitle"),
-      alertDesc: document.getElementById("standaloneAlertDesc"),
       todayCount: document.getElementById("standaloneTodayCount"),
+      subRow: document.getElementById("standaloneSubRow"),
       elapsed: document.getElementById("standaloneElapsed"),
-      lastTime: document.getElementById("standaloneLastTime"),
       kickBtn: document.getElementById("standaloneKickBtn"),
       undoBar: document.getElementById("standaloneUndoBar"),
       undoText: document.getElementById("standaloneUndoText"),
@@ -3268,36 +3268,48 @@
 
   function renderWidgetCard(refs, status) {
     if (!refs) return;
+    if (refs.card) {
+      refs.card.classList.toggle("is-overdue", status.isOverdue);
+    }
+    if (refs.title) {
+      const nickname = (state.userProfile.babyNickname || "").trim();
+      const gaText = status.stage && status.stage.ga ? `${status.stage.ga.weeks}주 ${status.stage.ga.days}일` : null;
+      if (nickname && gaText) refs.title.textContent = `${nickname} · ${gaText}`;
+      else if (nickname) refs.title.textContent = `${nickname} · 태동`;
+      else if (gaText) refs.title.textContent = `꼬물꼬물 태동 · ${gaText}`;
+      else refs.title.textContent = "꼬물꼬물 태동";
+    }
     refs.todayCount.textContent = String(status.todayCount);
     refs.elapsed.classList.toggle("is-overdue", status.isOverdue);
 
     if (status.hasTodayKick) {
-      refs.elapsed.textContent = status.elapsedText;
-      refs.lastTime.textContent = `${formatKoreanTime(status.latestKick.timestamp)} 기록`;
+      refs.elapsed.textContent = `오늘 · ${status.elapsedText}`;
     } else if (status.isOverdue) {
-      refs.elapsed.textContent = status.elapsedText;
-      refs.lastTime.textContent = "오늘 미기록 상태";
+      refs.elapsed.textContent = `오늘 기록 없음 · ${status.elapsedText}`;
     } else {
       refs.elapsed.textContent = status.inSleepWindow ? "취침 방해금지 중" : "아직 기록 없음";
-      refs.lastTime.textContent = "-";
     }
 
     if (status.isOverdue) {
-      refs.alertTitle.textContent = `${status.thresholdHours}시간 이상 태동 미기록 (${status.activeElapsedText})`;
-      refs.alertDesc.textContent = "물 한 잔 마시고 옆으로 누워 집중 측정을 진행해 보세요. 걱정될 땐 산부인과에 문의하세요.";
+      refs.alertBox.textContent = `${status.thresholdHours}시간 초과`;
       refs.alertBox.classList.remove("hidden");
     } else {
       refs.alertBox.classList.add("hidden");
     }
 
-    if (state.widgetLastAddedKickId && state.kicks.some((k) => k.id === state.widgetLastAddedKickId)) {
+    const hasUndo = Boolean(
+      state.widgetLastAddedKickId && state.kicks.some((k) => k.id === state.widgetLastAddedKickId)
+    );
+    if (hasUndo) {
       const kick = state.kicks.find((k) => k.id === state.widgetLastAddedKickId);
       refs.undoText.textContent = kick.burstCount > 1
         ? `연속 ${kick.burstCount}회 (1회 인정)`
         : `${formatKoreanTime(kick.timestamp)} 기록됨`;
       refs.undoBar.classList.remove("hidden");
+      if (refs.subRow) refs.subRow.classList.add("hidden");
     } else {
       refs.undoBar.classList.add("hidden");
+      if (refs.subRow) refs.subRow.classList.remove("hidden");
     }
   }
 
@@ -3908,7 +3920,7 @@
     const popup = window.open(
       url.toString(),
       "fetalMovementQuickWidget",
-      "width=340,height=370,popup=yes,resizable=yes,scrollbars=no"
+      "width=330,height=130,popup=yes,resizable=yes,scrollbars=no"
     );
     if (!popup) {
       showToast("팝업이 차단되었어요. 브라우저에서 팝업 허용 후 다시 시도해 주세요.");
@@ -3925,8 +3937,8 @@
     }
 
     const pipWin = await window.documentPictureInPicture.requestWindow({
-      width: 320,
-      height: 340,
+      width: 330,
+      height: 130,
     });
 
     pipWin.document.title = "꼬물꼬물 태동 기록 위젯";
@@ -3950,56 +3962,52 @@
     pipWin.document.body.className = "widget-mode";
     pipWin.document.body.innerHTML = `
       <main class="standalone-widget-shell pip-shell">
-        <section class="widget-card">
-          <header class="widget-card-header">
-            <div class="widget-brand">
-              <svg viewBox="0 0 36 36" width="22" height="22" fill="none" aria-hidden="true">
-                <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
-                <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
-              </svg>
-              <strong class="widget-brand-title">꼬물꼬물 태동 기록 위젯</strong>
-            </div>
-            <button type="button" class="widget-full-link" id="pipFocusAppBtn" style="border:none;cursor:pointer;">앱 보기</button>
-          </header>
-          <div class="widget-alert-box hidden" id="pipAlertBox" role="alert">
-            <strong class="widget-alert-title" id="pipAlertTitle">일상 기록 공백</strong>
-            <span class="widget-alert-desc" id="pipAlertDesc">움직임을 살피거나 필요 시 의료진과 상담하세요.</span>
-          </div>
-          <div class="widget-stats-grid">
-            <div class="widget-stat-box">
-              <span class="widget-stat-label">오늘 태동</span>
+        <section class="widget-card" id="pipWidgetCard">
+          <div class="widget-left-col">
+            <a href="#app" class="widget-left-area" id="pipFocusAppBtn" title="전체 앱 보기">
+              <header class="widget-card-header">
+                <div class="widget-brand">
+                  <svg viewBox="0 0 36 36" width="16" height="16" fill="none" aria-hidden="true">
+                    <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
+                    <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
+                  </svg>
+                  <strong class="widget-brand-title" id="pipTitle">꼬물꼬물 태동</strong>
+                  <span class="widget-open-hint" aria-hidden="true">↗</span>
+                </div>
+                <span class="widget-alert-badge hidden" id="pipAlertBox" role="alert">미기록 주의</span>
+              </header>
               <div class="widget-stat-val-row">
                 <strong class="widget-stat-number" id="pipTodayCount">0</strong>
                 <span class="widget-stat-unit">회</span>
               </div>
-            </div>
-            <div class="widget-stat-box">
-              <span class="widget-stat-label">마지막 태동</span>
-              <strong class="widget-stat-elapsed" id="pipElapsed">아직 기록 없음</strong>
-              <span class="widget-stat-sub" id="pipLastTime">-</span>
+              <div class="widget-sub-row" id="pipSubRow">
+                <span class="widget-stat-elapsed" id="pipElapsed">아직 기록 없음</span>
+              </div>
+            </a>
+            <div class="widget-undo-bar hidden" id="pipUndoBar" role="status">
+              <span class="widget-undo-text" id="pipUndoText">방금 기록되었어요</span>
+              <a href="#undo" role="button" class="widget-undo-btn" id="pipUndoBtn">취소</a>
             </div>
           </div>
-          <button type="button" class="widget-kick-btn" id="pipKickBtn">
-            <span class="widget-kick-heart" aria-hidden="true">♥</span>
-            <span class="widget-kick-label">태동 기록하기 (+1)</span>
+          <button type="button" class="widget-kick-btn" id="pipKickBtn" aria-label="태동 +1 기록하기">
+            <svg class="widget-kick-heart-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            </svg>
+            <span class="widget-kick-plus">+1</span>
+            <span class="widget-kick-label">태동</span>
           </button>
-          <div class="widget-undo-bar hidden" id="pipUndoBar" role="status">
-            <span id="pipUndoText">방금 기록되었어요</span>
-            <button type="button" class="widget-undo-btn" id="pipUndoBtn">취소</button>
-          </div>
-          <p class="widget-footnote">관찰 보조용 · 걱정될 땐 산부인과 상담</p>
         </section>
       </main>
     `;
 
     pipWindowRef = pipWin;
     pipRefs = {
+      card: pipWin.document.getElementById("pipWidgetCard"),
+      title: pipWin.document.getElementById("pipTitle"),
       alertBox: pipWin.document.getElementById("pipAlertBox"),
-      alertTitle: pipWin.document.getElementById("pipAlertTitle"),
-      alertDesc: pipWin.document.getElementById("pipAlertDesc"),
       todayCount: pipWin.document.getElementById("pipTodayCount"),
+      subRow: pipWin.document.getElementById("pipSubRow"),
       elapsed: pipWin.document.getElementById("pipElapsed"),
-      lastTime: pipWin.document.getElementById("pipLastTime"),
       kickBtn: pipWin.document.getElementById("pipKickBtn"),
       undoBar: pipWin.document.getElementById("pipUndoBar"),
       undoText: pipWin.document.getElementById("pipUndoText"),
@@ -4007,8 +4015,14 @@
     };
 
     pipRefs.kickBtn.addEventListener("click", () => handleWidgetQuickKick({ showFeedback: false }));
-    pipRefs.undoBtn.addEventListener("click", handleWidgetUndoKick);
-    pipWin.document.getElementById("pipFocusAppBtn").addEventListener("click", () => window.focus());
+    pipRefs.undoBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      handleWidgetUndoKick();
+    });
+    pipWin.document.getElementById("pipFocusAppBtn").addEventListener("click", (e) => {
+      e.preventDefault();
+      window.focus();
+    });
 
     pipWin.addEventListener("pagehide", () => {
       pipWindowRef = null;
@@ -4585,7 +4599,10 @@
       els.standaloneRefs.kickBtn.addEventListener("click", () => handleWidgetQuickKick({ fromStandalone: true, showFeedback: false }));
     }
     if (els.standaloneRefs.undoBtn) {
-      els.standaloneRefs.undoBtn.addEventListener("click", handleWidgetUndoKick);
+      els.standaloneRefs.undoBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        handleWidgetUndoKick();
+      });
     }
 
     // PWA 설치 버튼
