@@ -741,6 +741,9 @@
             applyTheme(state.prefs.theme);
           }
           savePrefs({ skipAndroidSync: true });
+          if (state.userProfile.edd || state.userProfile.babyNickname) {
+            syncPrefsToAndroidBridge();
+          }
         } else {
           syncPrefsToAndroidBridge();
         }

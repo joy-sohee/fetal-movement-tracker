@@ -5,10 +5,10 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="315"
-                android:startColor="#B8A3EA"
+                android:startColor="#B9A4EC"
                 android:endColor="#8367C9"
                 android:type="linear" />
-            <corners android:radius="16dp" />
+            <corners android:radius="22dp" />
         </shape>
     </item>
 </ripple>

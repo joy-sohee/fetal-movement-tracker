@@ -1,4 +1,4 @@
-const CACHE_NAME = "fetal-movement-tracker-v11";
+const CACHE_NAME = "fetal-movement-tracker-v12";
 
 const PRECACHE_URLS = [
   "./",

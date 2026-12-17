@@ -186,6 +186,7 @@ data class InactivityStatus(
     val cycleKey: String,
     val hasWatchBaseline: Boolean,
     val babyNickname: String = "",
+    val gestationalAgeText: String? = null,
     val theme: String = FetalMovementRepository.DEFAULT_THEME
 )
 
@@ -266,19 +267,24 @@ class FetalMovementRepository private constructor(context: Context) {
     }
 
     fun addWidgetKick(nowMs: Long = System.currentTimeMillis()): KickRecord {
-        val record = KickRecord(
-            id = UUID.randomUUID().toString(),
-            timestamp = TimeUtils.toIsoUtc(nowMs),
-            dateKey = TimeUtils.formatLocalDateKey(nowMs),
-            type = "kick",
-            feeling = "톡톡",
-            intensity = "보통",
-            burstCount = 1,
-            tags = emptyList(),
-            memo = "",
-            source = "widget"
-        )
+        lateinit var record: KickRecord
         synchronized(lock) {
+            val currentPrefs = readPrefsLocked()
+            val ga = computeGestationalAge(nowMs, currentPrefs.edd)
+            record = KickRecord(
+                id = UUID.randomUUID().toString(),
+                timestamp = TimeUtils.toIsoUtc(nowMs),
+                dateKey = TimeUtils.formatLocalDateKey(nowMs),
+                type = "kick",
+                feeling = "톡톡",
+                intensity = "보통",
+                burstCount = 1,
+                tags = emptyList(),
+                memo = "",
+                gestationalWeek = ga?.first,
+                gestationalDay = ga?.second,
+                source = "widget"
+            )
             val (kicks, sessions) = readDataLocked()
             val updatedKicks = (kicks + record)
                 .distinctBy { it.id }
@@ -470,16 +476,26 @@ class FetalMovementRepository private constructor(context: Context) {
         return max(0L, raw - sleepOverlap)
     }
 
-    private fun alertsAllowedForStage(nowMs: Long, eddStr: String): Boolean {
-        if (eddStr.isBlank()) return true
+    private fun computeGestationalAge(nowMs: Long, eddStr: String): Pair<Int, Int>? {
+        if (eddStr.isBlank()) return null
         return try {
-            val edd = LocalDate.parse(eddStr)
+            val edd = LocalDate.parse(eddStr.trim())
             val today = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).toLocalDate()
             val totalDays = 280L + ChronoUnit.DAYS.between(edd, today)
-            if (totalDays < 0 || totalDays > 315) true else (totalDays / 7) >= 28
+            if (totalDays !in 0L..315L) null
+            else (totalDays / 7).toInt() to (totalDays % 7).toInt()
         } catch (_: Exception) {
-            true
+            null
         }
+    }
+
+    private fun formatGestationalAgeText(nowMs: Long, eddStr: String): String? {
+        return computeGestationalAge(nowMs, eddStr)?.let { (weeks, days) -> "${weeks}주 ${days}일" }
+    }
+
+    private fun alertsAllowedForStage(nowMs: Long, eddStr: String): Boolean {
+        val ga = computeGestationalAge(nowMs, eddStr) ?: return true
+        return ga.first >= 28
     }
 
     fun getInactivityStatus(nowMs: Long = System.currentTimeMillis()): InactivityStatus {
@@ -499,6 +515,7 @@ class FetalMovementRepository private constructor(context: Context) {
             val thresholdMs = thresholdHours * 3600_000L
             val inSleep = isWithinSleepWindow(nowMs, currentPrefs)
             val stageAllowsAlerts = alertsAllowedForStage(nowMs, currentPrefs.edd)
+            val gestationalAgeText = formatGestationalAgeText(nowMs, currentPrefs.edd)
             val theme = normalizeTheme(currentPrefs.theme)
 
             if (latestKickPair != null) {
@@ -530,6 +547,7 @@ class FetalMovementRepository private constructor(context: Context) {
                     cycleKey = "kick_${latestKick.id}_$thresholdHours",
                     hasWatchBaseline = false,
                     babyNickname = currentPrefs.babyNickname,
+                    gestationalAgeText = gestationalAgeText,
                     theme = theme
                 )
             }
@@ -558,6 +576,7 @@ class FetalMovementRepository private constructor(context: Context) {
                     cycleKey = "watch_${todayKey}_$thresholdHours",
                     hasWatchBaseline = true,
                     babyNickname = currentPrefs.babyNickname,
+                    gestationalAgeText = gestationalAgeText,
                     theme = theme
                 )
             }
@@ -574,6 +593,7 @@ class FetalMovementRepository private constructor(context: Context) {
                 cycleKey = "empty_$todayKey",
                 hasWatchBaseline = false,
                 babyNickname = currentPrefs.babyNickname,
+                gestationalAgeText = gestationalAgeText,
                 theme = theme
             )
         }

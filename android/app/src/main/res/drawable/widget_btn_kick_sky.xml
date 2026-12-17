@@ -8,7 +8,7 @@
                 android:startColor="#87B8E8"
                 android:endColor="#5389C2"
                 android:type="linear" />
-            <corners android:radius="16dp" />
+            <corners android:radius="22dp" />
         </shape>
     </item>
 </ripple>
