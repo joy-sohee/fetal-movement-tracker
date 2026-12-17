@@ -83,12 +83,11 @@
           </div>
           <span class="alert-elapsed-badge" id="alertBannerElapsedBadge">4시간 경과</span>
         </div>
-        <p class="alert-banner-text" id="alertBannerMessage">
-          최근 태동 기록이 일정 시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?
-        </p>
-        <p class="alert-banner-disclaimer">
-          ※ 본 앱은 산모의 관찰을 돕는 보조 도구이며 의학적 진단을 대신하지 않습니다. 태동이 평소보다 현저히 줄거나 이상 증상이 동반되면 즉시 산부인과 전문의의 진료를 받으세요.
-        </p>
+        <p class="alert-banner-text" id="alertBannerMessage">최근 태동 기록이 일정 시간 동안 없었어요.<br />물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?</p>
+        <div class="alert-banner-disclaimer">
+          <p>※ 본 앱은 산모의 관찰을 돕는 보조 도구이며 의학적 진단을 대신하지 않습니다.</p>
+          <p>태동이 평소보다 현저히 줄거나 이상 증상이 동반되면 즉시 산부인과 전문의의 진료를 받으세요.</p>
+        </div>
         <div class="alert-banner-actions">
           <button type="button" class="btn-alert-primary" id="alertStartSessionBtn">10회 집중 측정하기</button>
           <button type="button" class="btn-alert-secondary" id="alertRecordNowBtn">바로 기록</button>
@@ -110,9 +109,7 @@
               <button type="button" class="stage-action-link hidden" id="stageBannerActionBtn">설정하기</button>
             </div>
             <strong class="stage-banner-title" id="stageBannerTitle">임신 주수를 설정해 맞춤 가이드를 받아보세요</strong>
-            <p class="stage-banner-desc" id="stageBannerDesc">
-              출산예정일(EDD)을 입력하면 주수별 태동 특징에 맞춰 알림 강도와 기록 모드가 자동으로 조절돼요.
-            </p>
+            <p class="stage-banner-desc" id="stageBannerDesc">출산예정일(EDD)을 입력하면 주수별 태동 특징에 맞춰<br />알림 강도와 기록 모드가 자동으로 조절돼요.</p>
           </section>
 
           <!-- 오늘 요약 카드 -->
@@ -346,7 +343,8 @@
             </div>
 
             <div class="medical-notice" role="note">
-              <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 단태아 기준 산모의 일상적인 관찰을 돕기 위한 보조 도구이며(다태아 개별 구분 기록 미지원), 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+              <p><strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 단태아 기준 산모의 일상적인 관찰을 돕기 위한 보조 도구이며(다태아 개별 구분 기록 미지원), 전문적인 의학적 진단이나 진료를 대신하지 않습니다.</p>
+              <p>기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.</p>
             </div>
           </section>
 
@@ -402,7 +400,8 @@
             </div>
 
             <div class="medical-notice" role="note">
-              <strong>병원 문의 기준 참고 (5-1-1 법칙):</strong> 진통이 <strong>5분 간격</strong>으로 <strong>1분 이상 지속</strong>되며 <strong>1시간 이상 규칙적으로</strong> 이어지거나, 양수 파수·질 출혈·극심한 통증이 있다면 즉시 다니시는 분만 병원(산부인과)에 연락하세요.
+              <p><strong>병원 문의 기준 참고 (5-1-1 법칙):</strong> 진통이 <strong>5분 간격</strong>으로 <strong>1분 이상 지속</strong>되며 <strong>1시간 이상 규칙적으로</strong> 이어지면 병원에 연락해 확인하세요.</p>
+              <p>양수 파수·질 출혈·극심한 통증이 있다면 간격과 관계없이 즉시 다니시는 분만 병원(산부인과)에 연락하세요.</p>
             </div>
           </section>
 
@@ -631,7 +630,8 @@
             </div>
 
             <div class="singleton-note-box" role="note">
-              <strong>단태아 기준 기록 안내:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 다태아 임신 중인 경우 주치의 안내에 따라 별도 관찰 방법을 따라주세요.
+              <p><strong>단태아 기준 기록 안내:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다.</p>
+              <p>다태아 임신 중인 경우 주치의 안내에 따라 별도 관찰 방법을 따라주세요.</p>
             </div>
           </div>
         </section>
@@ -726,7 +726,7 @@
                 <strong>앱으로 설치하기 (Android · iOS · 웹)</strong>
                 <span class="badge-soft" id="pwaInstallStatusBadge">확인 중</span>
               </div>
-              <p id="pwaInstallStatusDesc">스마트폰 홈 화면에 앱처럼 설치해 오프라인에서도 사용할 수 있고, iOS Safari는 공유(□↑) → 홈 화면에 추가로 설치할 수 있어요.</p>
+              <p id="pwaInstallStatusDesc">스마트폰 홈 화면에 앱처럼 설치해 오프라인에서도 사용할 수 있어요.<br />iOS Safari는 공유(□↑) → 홈 화면에 추가로 설치할 수 있습니다.</p>
               <div class="pwa-install-actions">
                 <button type="button" class="btn-primary-rose btn-compact hidden" id="settingsInstallBtn">앱으로 설치하기</button>
               </div>
@@ -771,7 +771,9 @@
         <!-- 법적·의료적 고지 카드 -->
         <section class="card disclaimer-card" id="settingsDisclaimerBox" aria-label="법적 및 의료적 안내 고지">
           <div class="medical-notice medical-notice-clean" role="note">
-            <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 또한 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+            <p><strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다.</p>
+            <p>또한 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다.</p>
+            <p>기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.</p>
           </div>
           <div class="legal-links-row" aria-label="법적 문서 및 약관">
             <a href="./privacy.html" class="legal-link-btn">개인정보처리방침</a>
@@ -780,7 +782,7 @@
         </section>
 
         <footer class="app-footer">
-          <p>아기 태동 기록 앱 · 단태아 기준 산모의 자가 관찰 보조용이며 의학적 진단을 대체하지 않습니다.</p>
+          <p>아기 태동 기록 앱 · 단태아 기준 산모의 자가 관찰 보조용이며<br />의학적 진단을 대체하지 않습니다.</p>
           <p class="footer-legal-links">
             <a href="./privacy.html">개인정보처리방침</a>
             <span aria-hidden="true">·</span>
@@ -899,7 +901,7 @@
   <div class="modal-backdrop hidden" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
     <div class="modal-card modal-card-wide">
       <h3 class="modal-title" id="onboardingTitle">반가워요! 맞춤 태동 기록 설정</h3>
-      <p class="modal-subtitle-text">출산예정일과 취침 시간을 입력하면 임신 주수에 맞춰 모드와 알림이 자동 조절돼요.</p>
+      <p class="modal-subtitle-text">출산예정일과 취침 시간을 입력하면<br />임신 주수에 맞춰 모드와 알림이 자동 조절돼요.</p>
 
       <div class="onboarding-form">
         <div class="profile-field">
@@ -929,7 +931,8 @@
         </div>
 
         <div class="medical-notice" role="note">
-          <strong>의료 및 사용 범위 고지:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 태동 기록 및 알림 기능은 전문적인 의학적 진단이나 진료를 대신하지 않으므로, 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+          <p><strong>의료 및 사용 범위 고지:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다.</p>
+          <p>태동 기록 및 알림 기능은 전문적인 의학적 진단이나 진료를 대신하지 않으므로, 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.</p>
         </div>
         <p class="onboarding-legal-links">
           <a href="./privacy.html">개인정보처리방침</a>
@@ -961,11 +964,10 @@
   <div class="modal-backdrop hidden" id="twoHourAlertModal" role="dialog" aria-modal="true" aria-labelledby="twoHourModalTitle">
     <div class="modal-card modal-card-wide">
       <h3 class="modal-title" id="twoHourModalTitle">태동 집중 측정 안내 (2시간 경과)</h3>
-      <p class="modal-message" id="twoHourModalMessage">
-        2시간 동안 태동이 10회 미만으로 기록되었습니다. 평소와 움직임이 뚜렷하게 다르다면 다니시는 산부인과에 전화해 확인을 받아보시는 것이 가장 안전합니다.
-      </p>
+      <p class="modal-message" id="twoHourModalMessage">2시간 동안 태동이 10회 미만으로 기록되었습니다.<br /><br />평소와 움직임이 뚜렷하게 다르다면 다니시는 산부인과에 전화해 확인을 받아보시는 것이 가장 안전합니다.</p>
       <div class="medical-notice" role="note">
-        <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+        <p><strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다.</p>
+        <p>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.</p>
       </div>
       <div class="modal-actions two-hour-modal-actions">
         <a href="#" class="btn-primary-rose hidden" id="twoHourModalCallLink">산부인과 바로 전화하기</a>
@@ -989,7 +991,7 @@
       </div>
 
       <div class="stage-guide-unset-notice hidden" id="stageGuideUnsetNotice" role="note">
-        <p>현재 출산예정일(EDD)이 설정되지 않아 <strong>표준 모드</strong>로 동작하고 있어요. 예정일을 입력하면 현재 주수에 맞는 단계가 자동으로 강조됩니다.</p>
+        <p>현재 출산예정일(EDD)이 설정되지 않아 <strong>표준 모드</strong>로 동작하고 있어요.<br />예정일을 입력하면 현재 주수에 맞는 단계가 자동으로 강조됩니다.</p>
         <button type="button" class="stage-guide-set-edd-btn" id="stageGuideSetEddBtn">출산예정일 설정하기</button>
       </div>
 
@@ -1085,7 +1087,8 @@
       </div>
 
       <div class="medical-notice stage-guide-disclaimer" role="note">
-        <strong>비의료기기 · 자가 관찰 참고용 면책 고지:</strong> 본 안내는 일반적인 주수별 참고 정보이며 의료기기 진단이나 전문의 상담을 대체하지 않습니다. 단태아 기준이며 태동 감소 등 이상이 느껴지면 즉시 산부인과에 문의하세요.
+        <p><strong>비의료기기 · 자가 관찰 참고용 면책 고지:</strong> 본 안내는 일반적인 주수별 참고 정보이며 의료기기 진단이나 전문의 상담을 대체하지 않습니다.</p>
+        <p>단태아 기준이며 태동 감소 등 이상이 느껴지면 즉시 산부인과에 문의하세요.</p>
       </div>
 
       <div class="modal-actions stage-guide-actions">

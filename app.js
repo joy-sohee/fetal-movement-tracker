@@ -1704,7 +1704,7 @@
 
     if (status.stage.key === "unset") {
       els.stageBannerTitle.textContent = "임신 주수를 설정해 맞춤 가이드를 받아보세요";
-      els.stageBannerDesc.textContent = "출산예정일(EDD)을 입력하면 주수별 태동 특징(16~23주/24~27주/28~35주/36주+)에 맞춰 모드와 알림 강도가 자동 조절돼요.";
+      els.stageBannerDesc.textContent = "출산예정일(EDD)을 입력하면 주수별 태동 특징(16~23주/24~27주/28~35주/36주+)에 맞춰\n모드와 알림 강도가 자동 조절돼요.";
       els.stageBannerActionBtn.textContent = "주수 설정";
       els.stageBannerActionBtn.classList.remove("hidden");
       els.stageBannerActionBtn.onclick = () => openOnboardingModal();
@@ -1714,7 +1714,7 @@
     if (status.stage.key === "early") {
       els.stageGuidanceBanner.classList.add("stage-early");
       els.stageBannerTitle.textContent = "자유 기록 & 다이어리 모드 (불안 알림 비활성화)";
-      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요. 움직임 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
+      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요.\n움직임 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
       return;
     }
 
@@ -1722,21 +1722,21 @@
       const golden = computeGoldenTimeInsight(14);
       els.stageBannerTitle.textContent = "패턴 탐색 모드 · 아기 활동 시간 알아가기";
       els.stageBannerDesc.textContent = golden
-        ? `${baby}${subject} 주로 ${golden} 무렵에 활발한 편이에요. 강제 2시간 알람 대신 부드러운 체크인만 제공해 드려요.`
-        : "아기의 수면 주기(20~40분)가 자리 잡기 시작하는 시기예요. 편안할 때 기록하며 활발한 시간대를 찾아보세요.";
+        ? `${baby}${subject} 주로 ${golden} 무렵에 활발한 편이에요.\n강제 2시간 알람 대신 부드러운 체크인만 제공해 드려요.`
+        : "아기의 수면 주기(20~40분)가 자리 잡기 시작하는 시기예요.\n편안할 때 기록하며 활발한 시간대를 찾아보세요.";
       return;
     }
 
     if (status.stage.key === "standard") {
       els.stageBannerTitle.textContent = "표준 관리기 · 매일 규칙적인 태동 확인";
-      els.stageBannerDesc.textContent = "의학적으로 매일 규칙적인 10회 집중 측정(2시간 이내)이 권장되는 시기예요. 활동 시간대 공백 리마인드가 함께 켜져 있어요.";
+      els.stageBannerDesc.textContent = "의학적으로 매일 규칙적인 10회 집중 측정(2시간 이내)이 권장되는 시기예요.\n활동 시간대 공백 리마인드가 함께 켜져 있어요.";
       return;
     }
 
     // 36주 ~ 출산 (late)
     els.stageGuidanceBanner.classList.add("stage-late");
     els.stageBannerTitle.textContent = "막달 움직임 안내 · 묵직하게 미는 움직임";
-    els.stageBannerDesc.textContent = "막달에는 차는 느낌보다 묵직하게 미는 움직임(꿈틀거림·밀어내기)이 많아져요. 횟수 기준은 28주 이후와 동일합니다.";
+    els.stageBannerDesc.textContent = "막달에는 차는 느낌보다 묵직하게 미는 움직임(꿈틀거림·밀어내기)이 많아져요.\n횟수 기준은 28주 이후와 동일합니다.";
     els.stageBannerActionBtn.textContent = "배뭉침 타이머 ↗";
     els.stageBannerActionBtn.classList.remove("hidden");
     els.stageBannerActionBtn.onclick = () => {
@@ -2398,6 +2398,7 @@
         li.appendChild(meta);
         if (item.memo) {
           const body = document.createElement("span");
+          body.className = "briefing-note-body";
           body.textContent = item.memo;
           li.appendChild(body);
         }
@@ -2620,7 +2621,7 @@
       els.alertBannerIcon.textContent = "♡";
       els.alertBannerTitle.textContent = "가벼운 태동 체크인";
       els.alertBannerElapsedBadge.textContent = "패턴 탐색기";
-      els.alertBannerMessage.textContent = `오늘 ${pos} 태동을 느껴보셨나요? 24~27주에는 아기 자세에 따라 움직임이 둔하게 느껴질 수 있어요. 편안할 때 기록을 남겨보세요.`;
+      els.alertBannerMessage.textContent = `오늘 ${pos} 태동을 느껴보셨나요?\n24~27주에는 아기 자세에 따라 움직임이 둔하게 느껴질 수 있어요. 편안할 때 기록을 남겨보세요.`;
       els.alertStartSessionBtn.textContent = "10회 집중 측정해보기";
       els.inactivityAlertBanner.classList.remove("hidden");
       return;
@@ -2631,8 +2632,8 @@
     els.alertBannerTitle.textContent = "1단계 일상 기록 공백 리마인드";
     els.alertBannerElapsedBadge.textContent = status.activeElapsedText;
     els.alertBannerMessage.textContent = status.hasTodayKick
-      ? `${pos} 최근 태동 기록이 활동 시간 기준 ${status.thresholdHours}시간 동안 없었어요. 물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?`
-      : `활동 시간 기준 ${status.thresholdHours}시간 동안 오늘 태동 기록이 없었어요. 물 한 잔 마시고 옆으로 누워 움직임을 살펴볼까요?`;
+      ? `${pos} 최근 태동 기록이 활동 시간 기준 ${status.thresholdHours}시간 동안 없었어요.\n물 한 잔 마시고 10분 정도 옆으로 누워 집중 측정을 시작해 볼까요?`
+      : `활동 시간 기준 ${status.thresholdHours}시간 동안 오늘 태동 기록이 없었어요.\n물 한 잔 마시고 옆으로 누워 움직임을 살펴볼까요?`;
     els.alertStartSessionBtn.textContent = "10회 집중 측정 시작하기";
     els.inactivityAlertBanner.classList.remove("hidden");
   }
@@ -3072,7 +3073,7 @@
       if (stage.key === "unset" || !stage.ga) {
         els.stageGuideSubtitle.textContent = "주수에 따른 태동 변화와 앱의 맞춤 동작 방식을 한눈에 비교해 보세요.";
       } else if (stage.ga.weeks < 16) {
-        els.stageGuideSubtitle.textContent = `현재 임신 ${stage.ga.weeks}주 ${stage.ga.days}일이에요. 본격적인 태동 인지 전 단계로 ‘태동 인지 초기’ 모드가 적용 중입니다.`;
+        els.stageGuideSubtitle.textContent = `현재 임신 ${stage.ga.weeks}주 ${stage.ga.days}일이에요.\n본격적인 태동 인지 전 단계로 ‘태동 인지 초기’ 모드가 적용 중입니다.`;
       } else {
         els.stageGuideSubtitle.textContent = `현재 임신 ${stage.ga.weeks}주 ${stage.ga.days}일 · ${stageTitles[stage.key] || "맞춤"} 모드로 동작하고 있어요.`;
       }
@@ -4026,10 +4027,10 @@
     if (els.pwaInstallStatusBadge && els.pwaInstallStatusDesc) {
       if (getAndroidBridge()) {
         els.pwaInstallStatusBadge.textContent = "안드로이드 앱";
-        els.pwaInstallStatusDesc.textContent = "안드로이드 전용 앱으로 실행 중이에요. 폰 홈 화면에 위젯을 추가하면 앱을 열지 않고도 태동을 바로 기록할 수 있어요.";
+        els.pwaInstallStatusDesc.textContent = "안드로이드 전용 앱으로 실행 중이에요.\n폰 홈 화면에 위젯을 추가하면 앱을 열지 않고도 태동을 바로 기록할 수 있어요.";
       } else if (isStandaloneApp) {
         els.pwaInstallStatusBadge.textContent = "앱 실행 중";
-        els.pwaInstallStatusDesc.textContent = "이미 앱으로 설치되어 독립 창에서 실행 중이에요. 오프라인에서도 기록할 수 있습니다.";
+        els.pwaInstallStatusDesc.textContent = "이미 앱으로 설치되어 독립 창에서 실행 중이에요.\n오프라인에서도 기록할 수 있습니다.";
       } else if (canNativeInstall) {
         els.pwaInstallStatusBadge.textContent = "설치 가능";
         els.pwaInstallStatusDesc.textContent = "아래 [앱으로 설치하기] 버튼을 누르면 홈 화면에 앱으로 설치돼요.";

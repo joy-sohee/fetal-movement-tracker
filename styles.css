@@ -251,15 +251,20 @@ body {
   background: linear-gradient(180deg, var(--bg-grad-top) 0%, var(--bg-grad-mid) 40%, var(--bg-grad-bottom) 100%);
   color: var(--text-main);
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
-  line-height: 1.5;
+  line-height: 1.58;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   min-height: 100%;
   -webkit-font-smoothing: antialiased;
 }
 
 button,
-input {
+input,
+textarea {
   font: inherit;
   color: inherit;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .hidden {
@@ -327,6 +332,7 @@ input {
   margin: 0;
   font-size: 0.76rem;
   color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .header-elapsed {
@@ -334,6 +340,7 @@ input {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--sage-deep);
+  line-height: 1.4;
 }
 
 .header-elapsed.is-overdue {
@@ -453,6 +460,7 @@ input {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .summary-label {
@@ -527,6 +535,7 @@ input {
   display: flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
 }
 
 .alert-banner-icon {
@@ -560,19 +569,28 @@ input {
 
 .alert-banner-text {
   margin: 0;
-  font-size: 0.84rem;
+  font-size: 0.85rem;
   color: #5C3D18;
-  line-height: 1.48;
+  line-height: 1.62;
+  white-space: pre-line;
 }
 
 .alert-banner-disclaimer {
   margin: 0;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: #7C5C34;
-  line-height: 1.45;
-  padding: 7px 10px;
+  line-height: 1.58;
+  padding: 9px 11px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.alert-banner-disclaimer p {
+  margin: 0;
+}
+
+.alert-banner-disclaimer p + p {
+  margin-top: 5px;
 }
 
 .alert-banner-actions {
@@ -623,17 +641,24 @@ input {
   margin-bottom: 14px;
 }
 
+.card-header > div {
+  min-width: 0;
+}
+
 .card-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.015em;
+  line-height: 1.38;
 }
 
 .card-desc {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   font-size: 0.78rem;
   color: var(--text-muted);
+  line-height: 1.52;
+  white-space: pre-line;
 }
 
 .badge-soft {
@@ -831,7 +856,7 @@ input {
   font-size: 0.7rem;
   opacity: 0.92;
   max-width: 132px;
-  line-height: 1.25;
+  line-height: 1.35;
 }
 
 /* 실행 취소 바 */
@@ -882,10 +907,10 @@ input {
 
 .timeline-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 12px;
+  padding: 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   border: 1px solid var(--border);
@@ -893,9 +918,10 @@ input {
 
 .timeline-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .timeline-dot {
@@ -904,6 +930,7 @@ input {
   border-radius: 50%;
   background: var(--rose);
   flex-shrink: 0;
+  margin-top: 6px;
   box-shadow: 0 0 0 4px var(--bg-soft-rose);
 }
 
@@ -952,10 +979,13 @@ input {
 }
 
 .timeline-memo {
-  margin: 0;
-  font-size: 0.79rem;
+  margin: 2px 0 0;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  word-break: break-word;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .icon-delete-btn {
@@ -996,8 +1026,9 @@ input {
 }
 
 .empty-desc {
-  margin: 4px 0 0;
-  font-size: 0.79rem;
+  margin: 5px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
 }
 
 /* 10회 집중 측정 */
@@ -1173,13 +1204,21 @@ button:disabled {
 
 .medical-notice {
   margin-top: 14px;
-  padding: 11px 13px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
   background: #FFF9EE;
   border: 1px solid #F3E3C2;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   color: #6B5B45;
-  line-height: 1.5;
+  line-height: 1.62;
+}
+
+.medical-notice p {
+  margin: 0;
+}
+
+.medical-notice p + p {
+  margin-top: 7px;
 }
 
 /* 10회 측정 히스토리 */
@@ -1290,7 +1329,12 @@ button:disabled {
   text-align: center;
   padding: 6px 8px 14px;
   font-size: 0.74rem;
+  line-height: 1.55;
   color: var(--text-light);
+}
+
+.app-footer p {
+  margin: 0;
 }
 
 /* 하단 네비게이션 */
@@ -1359,13 +1403,17 @@ button:disabled {
   margin: 0 0 8px;
   font-size: 1.02rem;
   font-weight: 800;
+  line-height: 1.38;
 }
 
 .modal-message {
   margin: 0 0 18px;
   font-size: 0.87rem;
   color: var(--text-muted);
+  line-height: 1.62;
   white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .modal-actions {
@@ -1391,12 +1439,35 @@ button:disabled {
   color: #FFFFFF;
   font-size: 0.82rem;
   font-weight: 600;
+  line-height: 1.45;
+  white-space: pre-line;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   max-width: calc(100vw - 32px);
   text-align: center;
 }
 
 @media (max-width: 360px) {
+  .app-header {
+    padding: 12px 14px;
+  }
+
+  .app-main {
+    padding: 12px 14px;
+  }
+
+  .card,
+  .record-card {
+    padding: 16px 14px;
+  }
+
+  .modal-backdrop {
+    padding: 14px;
+  }
+
+  .modal-card {
+    padding: 18px 16px;
+  }
+
   .quick-options {
     grid-template-columns: 1fr;
   }
@@ -1415,6 +1486,11 @@ button:disabled {
 
   .widget-launch-row {
     grid-template-columns: 1fr;
+  }
+
+  .submode-btn {
+    padding: 9px 6px;
+    font-size: 0.78rem;
   }
 }
 
@@ -1457,7 +1533,8 @@ button:disabled {
 .setting-desc {
   font-size: 0.76rem;
   color: var(--text-muted);
-  line-height: 1.4;
+  line-height: 1.52;
+  white-space: pre-line;
 }
 
 .switch-control {
@@ -1539,6 +1616,8 @@ button:disabled {
 .btn-compact {
   padding: 7px 12px;
   font-size: 0.78rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .notify-hint {
@@ -1547,13 +1626,14 @@ button:disabled {
 }
 
 .pwa-tip-box {
-  padding: 11px 13px;
+  padding: 12px 13px;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
   border: 1px dashed var(--rose-soft);
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   color: var(--text-muted);
-  line-height: 1.5;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .pwa-tip-box strong {
@@ -1665,7 +1745,8 @@ button:disabled {
 .fw-top-line {
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
 }
 
 .fw-dot {
@@ -1983,19 +2064,20 @@ body.widget-mode {
 
 .install-guide-text {
   margin: 0;
-  font-size: 0.79rem;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.55;
+  white-space: pre-line;
 }
 
 .ios-guide-pill {
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: #FFF9EE;
   border: 1px solid #F3E3C2;
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   color: #6B5B45;
-  line-height: 1.45;
+  line-height: 1.55;
 }
 
 /* 주수 배지, 증상 태그, 딸꾹질, 배뭉침 타이머, 진료실 브리핑, 프로필/온보딩 스타일 */
@@ -2122,16 +2204,18 @@ body.widget-mode {
 }
 
 .stage-banner-title {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 800;
   color: var(--text-main);
+  line-height: 1.42;
 }
 
 .stage-banner-desc {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .alert-banner.is-gentle {
@@ -2233,13 +2317,13 @@ body.widget-mode {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 11px 12px;
   border-radius: var(--radius-sm);
   background: #FFF8E6;
   border: 1px solid #F1D38E;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: #6B4D18;
-  line-height: 1.45;
+  line-height: 1.55;
 }
 
 .hiccup-tip-text {
@@ -2330,18 +2414,19 @@ body.widget-mode {
 }
 
 .session-stage-notice {
-  padding: 11px 13px;
+  padding: 12px 13px;
   border-radius: var(--radius-sm);
   background: #FFF9EB;
   border: 1px solid #F0D695;
   color: #6B501B;
-  font-size: 0.8rem;
-  line-height: 1.45;
+  font-size: 0.81rem;
+  line-height: 1.56;
   margin-bottom: 10px;
 }
 
 .session-stage-notice p {
   margin: 4px 0 0;
+  white-space: pre-line;
 }
 
 .session-medical-alert {
@@ -2356,16 +2441,18 @@ body.widget-mode {
 }
 
 .session-medical-title {
-  font-size: 0.9rem;
+  font-size: 0.91rem;
   font-weight: 800;
   color: #843B16;
+  line-height: 1.42;
 }
 
 .session-medical-desc {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.81rem;
   color: #5C351E;
-  line-height: 1.48;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .session-medical-actions {
@@ -2483,7 +2570,8 @@ body.widget-mode {
   border: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  min-width: 0;
 }
 
 .briefing-stat-label {
@@ -2495,6 +2583,7 @@ body.widget-mode {
   font-size: 0.92rem;
   font-weight: 800;
   color: var(--text-main);
+  line-height: 1.35;
 }
 
 .briefing-section {
@@ -2568,15 +2657,22 @@ body.widget-mode {
 }
 
 .briefing-note-item {
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: 10px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: var(--text-main);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  line-height: 1.55;
+}
+
+.briefing-note-body {
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .briefing-note-meta {
@@ -2587,18 +2683,22 @@ body.widget-mode {
 
 .briefing-notes-empty {
   margin: 0;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
+  line-height: 1.52;
 }
 
 .briefing-contraction-box {
-  padding: 10px 12px;
+  padding: 11px 12px;
   border-radius: 12px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   color: var(--text-main);
-  line-height: 1.5;
+  line-height: 1.62;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .briefing-tag-row {
@@ -2618,17 +2718,18 @@ body.widget-mode {
 
 .briefing-preview-box {
   margin: 0;
-  padding: 11px 12px;
+  padding: 12px 13px;
   border-radius: 12px;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   font-family: inherit;
-  font-size: 0.75rem;
-  line-height: 1.55;
+  font-size: 0.76rem;
+  line-height: 1.62;
   color: var(--text-main);
   white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 240px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  max-height: 260px;
   overflow-y: auto;
 }
 
@@ -2695,13 +2796,21 @@ body.widget-mode {
 
 /* 단태아 전용 안내 박스 */
 .singleton-note-box {
-  padding: 9px 12px;
+  padding: 11px 13px;
   border-radius: var(--radius-sm);
   background: var(--bg-soft);
   border: 1px solid var(--border);
-  font-size: 0.76rem;
+  font-size: 0.77rem;
   color: var(--text-muted);
-  line-height: 1.48;
+  line-height: 1.58;
+}
+
+.singleton-note-box p {
+  margin: 0;
+}
+
+.singleton-note-box p + p {
+  margin-top: 5px;
 }
 
 .singleton-note-box strong {
@@ -2723,6 +2832,7 @@ body.widget-mode {
 
 .profile-input {
   width: 100%;
+  min-width: 0;
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -2784,9 +2894,10 @@ body.widget-mode {
 
 .modal-subtitle-text {
   margin: 0 0 14px;
-  font-size: 0.82rem;
+  font-size: 0.83rem;
   color: var(--text-muted);
-  line-height: 1.45;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .onboarding-form {
@@ -2797,7 +2908,12 @@ body.widget-mode {
 }
 
 .two-hour-modal-actions {
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.two-hour-modal-actions > * {
+  width: 100%;
 }
 
 .two-hour-modal-actions a {
@@ -3348,9 +3464,10 @@ body.widget-mode {
 
 .stage-guide-unset-notice p {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.79rem;
   color: var(--text-main);
-  line-height: 1.48;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .stage-guide-set-edd-btn {
@@ -3442,7 +3559,7 @@ body.widget-mode {
 .stage-guide-item-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .stage-guide-point {
@@ -3471,9 +3588,10 @@ body.widget-mode {
 
 .stage-guide-point p {
   margin: 0;
-  font-size: 0.77rem;
+  font-size: 0.78rem;
   color: var(--text-muted);
-  line-height: 1.48;
+  line-height: 1.58;
+  white-space: pre-line;
 }
 
 .stage-guide-item.is-current .stage-guide-point p {
@@ -3501,16 +3619,16 @@ body.widget-mode {
   padding-left: 16px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  font-size: 0.73rem;
+  gap: 5px;
+  font-size: 0.74rem;
   color: var(--text-main);
-  line-height: 1.45;
+  line-height: 1.55;
 }
 
 .stage-guide-disclaimer {
   margin-top: 10px;
   margin-bottom: 14px;
-  line-height: 1.5;
+  line-height: 1.6;
 }
 
 .stage-guide-actions {
