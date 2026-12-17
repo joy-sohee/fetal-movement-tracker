@@ -19,6 +19,13 @@
   const TWO_HOURS_MS = 2 * 60 * 60 * 1000;
   const DAY_MS = 24 * 60 * 60 * 1000;
 
+  const THEMES = {
+    coral: { id: "coral", label: "코랄 피치(기본)", themeColor: "#FFF9F5" },
+    lavender: { id: "lavender", label: "라벤더", themeColor: "#FAF8FF" },
+    sage: { id: "sage", label: "세이지 그린", themeColor: "#F5FBF8" },
+    sky: { id: "sky", label: "스카이 블루", themeColor: "#F5FAFF" },
+  };
+
   // 앱 상태
   const state = {
     kicks: [],
@@ -53,8 +60,8 @@
       alertThresholdHours: 4,
       burstDebounceSec: 2,
       browserNotifyEnabled: false,
-      autoServerSync: true,
       hiccupTipSeen: false,
+      theme: "coral",
     },
     activeSession: {
       sessionId: null,
@@ -88,14 +95,6 @@
   let isStandaloneApp = false;
   let isIosDevice = false;
 
-  const serverState = {
-    connected: false,
-    lanUrls: [],
-    localUrl: "",
-    lastSyncedAt: null,
-    isSyncing: false,
-  };
-
   // DOM 캐시
   const els = {};
 
@@ -122,7 +121,6 @@
     // 주수별 맞춤 안내 배너
     els.stageGuidanceBanner = document.getElementById("stageGuidanceBanner");
     els.stageModeBadge = document.getElementById("stageModeBadge");
-    els.firstKickBadge = document.getElementById("firstKickBadge");
     els.stageBannerActionBtn = document.getElementById("stageBannerActionBtn");
     els.stageBannerTitle = document.getElementById("stageBannerTitle");
     els.stageBannerDesc = document.getElementById("stageBannerDesc");
@@ -199,9 +197,17 @@
     els.briefingGoldenHourValue = document.getElementById("briefingGoldenHourValue");
     els.briefingHeatmapContainer = document.getElementById("briefingHeatmapContainer");
     els.briefingNotesCount = document.getElementById("briefingNotesCount");
+    els.briefingTagSummary = document.getElementById("briefingTagSummary");
     els.briefingNotesList = document.getElementById("briefingNotesList");
     els.briefingNotesEmpty = document.getElementById("briefingNotesEmpty");
+    els.briefingContractionBadge = document.getElementById("briefingContractionBadge");
+    els.briefingContractionSummary = document.getElementById("briefingContractionSummary");
+    els.briefingPreviewText = document.getElementById("briefingPreviewText");
     els.copyBriefingBtn = document.getElementById("copyBriefingBtn");
+
+    // 색상 테마 선택
+    els.themeSelectorGrid = document.getElementById("themeSelectorGrid");
+    els.metaThemeColor = document.getElementById("metaThemeColor");
 
     els.peakHourBadge = document.getElementById("peakHourBadge");
     els.hourlyChartContainer = document.getElementById("hourlyChartContainer");
@@ -238,31 +244,17 @@
     els.notifyPermissionStatus = document.getElementById("notifyPermissionStatus");
     els.testNotificationBtn = document.getElementById("testNotificationBtn");
 
-    // PWA 설치 & 로컬 서버 동기화 UI
+    // PWA 설치 UI
     els.startConnectCard = document.getElementById("startConnectCard");
     els.startConnectSubtitle = document.getElementById("startConnectSubtitle");
-    els.startServerBadge = document.getElementById("startServerBadge");
     els.startInstallBox = document.getElementById("startInstallBox");
     els.startInstallDesc = document.getElementById("startInstallDesc");
     els.startInstallBtn = document.getElementById("startInstallBtn");
     els.startIosGuide = document.getElementById("startIosGuide");
-    els.startServerBox = document.getElementById("startServerBox");
-    els.startLanUrlCode = document.getElementById("startLanUrlCode");
-    els.startCopyUrlBtn = document.getElementById("startCopyUrlBtn");
-    els.quickSyncBtn = document.getElementById("quickSyncBtn");
-    els.quickSyncStatus = document.getElementById("quickSyncStatus");
 
     els.pwaInstallStatusBadge = document.getElementById("pwaInstallStatusBadge");
     els.pwaInstallStatusDesc = document.getElementById("pwaInstallStatusDesc");
     els.settingsInstallBtn = document.getElementById("settingsInstallBtn");
-    els.serverSyncBadge = document.getElementById("serverSyncBadge");
-    els.serverSyncHelpText = document.getElementById("serverSyncHelpText");
-    els.serverSyncControls = document.getElementById("serverSyncControls");
-    els.settingsLanUrlCode = document.getElementById("settingsLanUrlCode");
-    els.settingsCopyUrlBtn = document.getElementById("settingsCopyUrlBtn");
-    els.serverSyncNowBtn = document.getElementById("serverSyncNowBtn");
-    els.serverLastSyncText = document.getElementById("serverLastSyncText");
-    els.prefAutoServerSync = document.getElementById("prefAutoServerSync");
 
     // 인앱 플로팅 미니 위젯
     els.floatingQuickWidget = document.getElementById("floatingQuickWidget");
@@ -649,7 +641,7 @@
       }
 
       if (changed) {
-        saveMainData({ skipAutoSync: true, skipAndroidSync: true });
+        saveMainData({ skipAndroidSync: true });
       }
 
       if (pendingKicks.length > 0) {
@@ -880,11 +872,11 @@
         if (typeof parsed.browserNotifyEnabled === "boolean") {
           state.prefs.browserNotifyEnabled = parsed.browserNotifyEnabled;
         }
-        if (typeof parsed.autoServerSync === "boolean") {
-          state.prefs.autoServerSync = parsed.autoServerSync;
-        }
         if (typeof parsed.hiccupTipSeen === "boolean") {
           state.prefs.hiccupTipSeen = parsed.hiccupTipSeen;
+        }
+        if (typeof parsed.theme === "string" && THEMES[parsed.theme]) {
+          state.prefs.theme = parsed.theme;
         }
       }
     } catch (err) {
@@ -896,7 +888,47 @@
     }
   }
 
-  function saveMainData({ skipAutoSync = false, syncMode = "merge", skipAndroidSync = false } = {}) {
+  function normalizeTheme(themeId) {
+    return THEMES[themeId] ? themeId : "coral";
+  }
+
+  function getThemeCssVar(name, fallback) {
+    try {
+      const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      return val || fallback;
+    } catch (err) {
+      return fallback;
+    }
+  }
+
+  function applyTheme(themeId, { reRenderCharts = false } = {}) {
+    const theme = THEMES[normalizeTheme(themeId)];
+    state.prefs.theme = theme.id;
+    document.documentElement.setAttribute("data-theme", theme.id);
+    if (els.metaThemeColor) {
+      els.metaThemeColor.setAttribute("content", theme.themeColor);
+    }
+    if (els.themeSelectorGrid) {
+      els.themeSelectorGrid.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+        const isSelected = btn.dataset.themeChoice === theme.id;
+        btn.classList.toggle("active", isSelected);
+        btn.setAttribute("aria-pressed", String(isSelected));
+      });
+    }
+    if (pipWindowRef && !pipWindowRef.closed) {
+      try {
+        pipWindowRef.document.documentElement.setAttribute("data-theme", theme.id);
+      } catch (err) {
+        // 무시
+      }
+    }
+    if (reRenderCharts && !isWidgetMode) {
+      renderHourlyChart();
+      renderWeeklyChart();
+    }
+  }
+
+  function saveMainData({ syncMode = "merge", skipAndroidSync = false } = {}) {
     try {
       localStorage.setItem(
         STORAGE_KEYS.DATA,
@@ -911,24 +943,18 @@
       if (!skipAndroidSync) {
         syncDataToAndroidBridge({ mode: syncMode, ackedIds: [] });
       }
-      if (!skipAutoSync && serverState.connected && state.prefs.autoServerSync) {
-        syncWithServer({ mode: syncMode, silent: true });
-      }
     } catch (err) {
       console.error("기록 데이터 저장 오류:", err);
       showToast("저장 공간이 부족해 데이터를 저장하지 못했어요.");
     }
   }
 
-  function saveUserProfile({ skipAutoSync = false, skipAndroidSync = false } = {}) {
+  function saveUserProfile({ skipAndroidSync = false } = {}) {
     try {
       localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(state.userProfile));
       broadcastSync("profile");
       if (!skipAndroidSync) {
         syncPrefsToAndroidBridge();
-      }
-      if (!skipAutoSync && serverState.connected && state.prefs.autoServerSync) {
-        syncWithServer({ mode: "merge", silent: true });
       }
     } catch (err) {
       console.error("프로필 저장 오류:", err);
@@ -986,13 +1012,6 @@
   function getTodayHiccups() {
     const todayKey = getLocalDateKey();
     return state.kicks.filter((k) => k.dateKey === todayKey && k.type === "hiccup");
-  }
-
-  function getFirstValidMovement() {
-    const valid = state.kicks
-      .filter(isValidMovement)
-      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    return valid.length > 0 ? valid[0] : null;
   }
 
   function getActiveSessionElapsedMs() {
@@ -1663,19 +1682,10 @@
     if (!els.stageGuidanceBanner) return;
     const baby = getBabyDisplayName();
     const subject = getBabySubjectParticle(baby);
-    const firstKick = getFirstValidMovement();
 
     els.stageGuidanceBanner.className = "stage-banner";
     els.stageModeBadge.textContent = status.stage.modeBadge;
     els.stageBannerActionBtn.classList.add("hidden");
-
-    if (firstKick) {
-      const d = new Date(firstKick.timestamp);
-      els.firstKickBadge.textContent = `✨ 첫 태동 ${d.getMonth() + 1}/${d.getDate()}`;
-      els.firstKickBadge.classList.remove("hidden");
-    } else {
-      els.firstKickBadge.classList.add("hidden");
-    }
 
     if (els.contractionLateTag) {
       els.contractionLateTag.classList.toggle("hidden", status.stage.key !== "late");
@@ -1693,7 +1703,7 @@
     if (status.stage.key === "early") {
       els.stageGuidanceBanner.classList.add("stage-early");
       els.stageBannerTitle.textContent = "자유 기록 & 다이어리 모드 (불안 알림 비활성화)";
-      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요. 첫 태동 기념일과 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
+      els.stageBannerDesc.textContent = "아기가 아직 작고 양수가 많아 태동이 안 느껴지는 날이 흔해요. 움직임 느낌(보글보글, 톡톡 등)을 편하게 남겨보세요.";
       return;
     }
 
@@ -2053,29 +2063,218 @@
   }
 
   // 진료실 브리핑 리포트 렌더링
+  function computeContractionIntervalsSec(list) {
+    if (!Array.isArray(list) || list.length === 0) return [];
+    const sorted = [...list].sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+    const intervals = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const c = sorted[i];
+      if (Number.isFinite(Number(c.intervalSec)) && Number(c.intervalSec) > 0) {
+        intervals.push(Number(c.intervalSec));
+      } else if (i + 1 < sorted.length) {
+        const curMs = new Date(c.startTime).getTime();
+        const prevMs = new Date(sorted[i + 1].startTime).getTime();
+        const diffSec = Math.round((curMs - prevMs) / 1000);
+        if (diffSec > 0 && diffSec <= 6 * 3600) {
+          intervals.push(diffSec);
+        }
+      }
+    }
+    return intervals;
+  }
+
+  function formatShortMonthDay(date) {
+    return `${date.getMonth() + 1}/${date.getDate()}`;
+  }
+
   function getBriefingSummaryData(days = state.briefingDays) {
     const now = new Date();
+    const nowMs = now.getTime();
     const stage = getGestationalStageInfo(now);
+    const babyRaw = (state.userProfile.babyNickname || "").trim();
     const baby = getBabyDisplayName();
-    const cutoffMs = now.getTime() - days * DAY_MS;
+    const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1), 0, 0, 0, 0);
+    const cutoffMs = startDate.getTime();
+    const prevStartDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days * 2 - 1), 0, 0, 0, 0);
+    const prevCutoffMs = prevStartDate.getTime();
 
-    const recentValidKicks = state.kicks.filter((k) => isValidMovement(k) && new Date(k.timestamp).getTime() >= cutoffMs);
-    const recentHiccups = state.kicks.filter((k) => k.type === "hiccup" && new Date(k.timestamp).getTime() >= cutoffMs);
-    const recentCompletedSessions = state.sessions.filter(
-      (s) => s.status !== "incomplete_alert" && new Date(s.completedAt).getTime() >= cutoffMs
+    const recentAllKicks = state.kicks.filter((k) => {
+      const t = new Date(k.timestamp).getTime();
+      return t >= cutoffMs && t <= nowMs;
+    });
+    const recentValidKicks = recentAllKicks.filter(isValidMovement);
+    const recentHiccups = recentAllKicks.filter((k) => k.type === "hiccup");
+    const prevValidKicks = state.kicks.filter((k) => {
+      const t = new Date(k.timestamp).getTime();
+      return isValidMovement(k) && t >= prevCutoffMs && t < cutoffMs;
+    });
+
+    const recordedDayKeys = new Set(recentValidKicks.map((k) => k.dateKey));
+    const recordedDaysCount = recordedDayKeys.size;
+
+    const avgDailyNum = recentValidKicks.length / days;
+    const avgDaily = avgDailyNum.toFixed(1);
+    const prevAvgDailyNum = prevValidKicks.length / days;
+
+    let trendSummaryText = `이전 ${days}일 기록 없음 (비교 불가)`;
+    if (prevValidKicks.length > 0) {
+      const diff = avgDailyNum - prevAvgDailyNum;
+      const pct = prevAvgDailyNum > 0 ? Math.round((diff / prevAvgDailyNum) * 100) : 0;
+      if (Math.abs(diff) < 0.5 && Math.abs(pct) < 5) {
+        trendSummaryText = `유지 (이전 ${prevAvgDailyNum.toFixed(1)}회/일 → 현재 ${avgDaily}회/일)`;
+      } else if (diff > 0) {
+        trendSummaryText = `증가 (+${diff.toFixed(1)}회/일, +${pct}% · 이전 ${prevAvgDailyNum.toFixed(1)}회/일)`;
+      } else {
+        trendSummaryText = `감소 (${diff.toFixed(1)}회/일, ${pct}% · 이전 ${prevAvgDailyNum.toFixed(1)}회/일)`;
+      }
+    }
+
+    const recentAllSessions = state.sessions.filter((s) => {
+      const t = new Date(s.completedAt).getTime();
+      return t >= cutoffMs && t <= nowMs;
+    });
+    const recentCompletedSessions = recentAllSessions.filter((s) => s.status !== "incomplete_alert");
+    const recentOverTwoHourSessions = recentAllSessions.filter(
+      (s) => s.status === "incomplete_alert" || s.durationSec > 7200
     );
 
-    const avgDaily = (recentValidKicks.length / days).toFixed(1);
     let avgSessionText = "기록 없음";
+    let sessionDetailText = "기록 없음";
     if (recentCompletedSessions.length > 0) {
-      const avgSec = recentCompletedSessions.reduce((acc, s) => acc + s.durationSec, 0) / recentCompletedSessions.length;
+      const durations = recentCompletedSessions.map((s) => s.durationSec);
+      const avgSec = durations.reduce((acc, v) => acc + v, 0) / durations.length;
+      const minSec = Math.min(...durations);
+      const maxSec = Math.max(...durations);
       avgSessionText = formatDurationKorean(avgSec);
+      const overTwoHoursText = recentOverTwoHourSessions.length > 0
+        ? `2시간 초과·미달 ${recentOverTwoHourSessions.length}건 있음`
+        : "2시간 초과 없음";
+      sessionDetailText = `완료 ${recentCompletedSessions.length}회 · 평균 ${formatDurationKorean(avgSec)} (최소 ${formatDurationKorean(minSec)} ~ 최대 ${formatDurationKorean(maxSec)}) · ${overTwoHoursText}`;
+    } else if (recentOverTwoHourSessions.length > 0) {
+      avgSessionText = `2시간 미달 ${recentOverTwoHourSessions.length}건`;
+      sessionDetailText = `완료 0회 · 2시간 초과·미달 ${recentOverTwoHourSessions.length}건 있음`;
     }
 
     const golden = computeGoldenTimeInsight(days) || "데이터 부족";
-    const noteItems = state.kicks
-      .filter((k) => new Date(k.timestamp).getTime() >= cutoffMs && ((k.tags && k.tags.length > 0) || k.memo))
+
+    const tagCountsMap = {};
+    recentAllKicks.forEach((k) => {
+      if (Array.isArray(k.tags)) {
+        k.tags.forEach((tag) => {
+          if (tag) tagCountsMap[tag] = (tagCountsMap[tag] || 0) + 1;
+        });
+      }
+    });
+    const tagFrequency = Object.entries(tagCountsMap).sort((a, b) => b[1] - a[1]);
+
+    const noteItems = recentAllKicks
+      .filter((k) => (k.tags && k.tags.length > 0) || k.memo)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    // 배뭉침·진통 이력 요약 (객관적 수치만 요약)
+    const allContractions = [...state.contractions].sort(
+      (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime()
+    );
+    const last24hContractions = allContractions.filter(
+      (c) => new Date(c.startTime).getTime() >= nowMs - DAY_MS
+    );
+    const last1hContractions = allContractions.filter(
+      (c) => new Date(c.startTime).getTime() >= nowMs - ONE_HOUR_MS
+    );
+    const periodContractions = allContractions.filter(
+      (c) => new Date(c.startTime).getTime() >= cutoffMs
+    );
+
+    let contractionSummary = null;
+    if (allContractions.length > 0) {
+      const avgAllDurSec = Math.round(
+        allContractions.reduce((acc, c) => acc + (Number(c.durationSec) || 0), 0) / allContractions.length
+      );
+      const avg24hDurSec = last24hContractions.length > 0
+        ? Math.round(
+            last24hContractions.reduce((acc, c) => acc + (Number(c.durationSec) || 0), 0) / last24hContractions.length
+          )
+        : null;
+      const allIntervals = computeContractionIntervalsSec(allContractions);
+      const last24hIntervals = computeContractionIntervalsSec(last24hContractions);
+      const avgAllIntervalMin = allIntervals.length > 0
+        ? (allIntervals.reduce((acc, v) => acc + v, 0) / allIntervals.length / 60).toFixed(1)
+        : null;
+      const avg24hIntervalMin = last24hIntervals.length > 0
+        ? (last24hIntervals.reduce((acc, v) => acc + v, 0) / last24hIntervals.length / 60).toFixed(1)
+        : null;
+      const latest = allContractions[0];
+
+      contractionSummary = {
+        totalCount: allContractions.length,
+        periodCount: periodContractions.length,
+        last24hCount: last24hContractions.length,
+        last1hCount: last1hContractions.length,
+        avgAllDurSec,
+        avg24hDurSec,
+        avgAllIntervalMin,
+        avg24hIntervalMin,
+        latestStartTime: latest.startTime,
+        latestDurationSec: Math.round(Number(latest.durationSec) || 0),
+      };
+    }
+
+    // 임상 참고용 브리핑 텍스트 생성 (미리보기 & 클립보드 복사 동일 원천)
+    const weekStr = stage.ga ? `${stage.ga.weeks}주 ${stage.ga.days}일` : "미설정";
+    const eddStr = state.userProfile.edd || "미설정";
+    const periodRangeStr = `최근 ${days}일 (${formatShortMonthDay(startDate)} ~ ${formatShortMonthDay(now)})`;
+    const babyLabel = babyRaw || "미설정";
+
+    const lines = [
+      `[산부인과 진료 참고용 태동·수축 요약]`,
+      `■ 산모/아기 정보`,
+      `- 태명: ${babyLabel} / 현재 임신 주수: ${weekStr} / 출산예정일: ${eddStr}`,
+      `- 분석 기간: ${periodRangeStr}`,
+      ``,
+      `■ 태동 요약`,
+      `- 기록 일수: ${recordedDaysCount}일 / ${days}일`,
+      `- 일평균 유효 태동: ${avgDaily}회 (기간 총 ${recentValidKicks.length}회)`,
+      `- 최근 추이: ${trendSummaryText}`,
+      `- 10회 집중 측정: ${sessionDetailText}`,
+      `- 가장 활발한 시간대: ${golden}`,
+      `- 딸꾹질 횟수(구분): ${recentHiccups.length}건 (유효 태동 횟수와 별도 집계)`,
+    ];
+
+    lines.push(``);
+    lines.push(`■ 증상 태그 빈도 및 특이사항 메모`);
+    if (tagFrequency.length > 0) {
+      lines.push(`- 증상 태그 빈도: ${tagFrequency.map(([tag, cnt]) => `${tag} ${cnt}회`).join(", ")}`);
+    } else {
+      lines.push(`- 증상 태그 빈도: 없음`);
+    }
+
+    if (noteItems.length > 0) {
+      lines.push(`- 최근 특이사항 메모 (최대 5건):`);
+      noteItems.slice(0, 5).forEach((n) => {
+        const tagText = n.tags && n.tags.length > 0 ? `${n.tags.join(" ")} ` : "";
+        const memoText = n.memo || "(태그만 기록)";
+        lines.push(`  · ${formatKoreanDateTimeShort(n.timestamp)} · ${tagText}${memoText}`);
+      });
+    } else {
+      lines.push(`- 최근 특이사항 메모: 없음`);
+    }
+
+    if (contractionSummary) {
+      lines.push(``);
+      lines.push(`■ 배뭉침·진통 이력 요약 (객관적 수치)`);
+      lines.push(`- 총 기록 횟수: 전체 ${contractionSummary.totalCount}회 (최근 ${days}일 ${contractionSummary.periodCount}회 · 최근 24시간 ${contractionSummary.last24hCount}회)`);
+      const dur24Str = contractionSummary.avg24hDurSec !== null ? `${contractionSummary.avg24hDurSec}초` : "기록 없음";
+      lines.push(`- 평균 지속시간: 최근 24시간 ${dur24Str} / 전체 기간 ${contractionSummary.avgAllDurSec}초`);
+      const int24Str = contractionSummary.avg24hIntervalMin !== null ? `${contractionSummary.avg24hIntervalMin}분` : "계산 불가";
+      const intAllStr = contractionSummary.avgAllIntervalMin !== null ? `${contractionSummary.avgAllIntervalMin}분` : "계산 불가";
+      lines.push(`- 평균 간격: 최근 24시간 ${int24Str} / 전체 기간 ${intAllStr}`);
+      lines.push(`- 최근 수축 시각 및 빈도: ${formatKoreanDateTimeShort(contractionSummary.latestStartTime)} (지속 ${contractionSummary.latestDurationSec}초) · 최근 1시간 ${contractionSummary.last1hCount}회, 최근 24시간 ${contractionSummary.last24hCount}회`);
+    }
+
+    lines.push(``);
+    lines.push(`※ 자가 관찰 참고용 고지: 본 요약은 산모의 일상 관찰 기록을 정리한 참고 자료이며 의학적 진단을 대체하지 않습니다. 다태아 개별 구분은 지원하지 않으며 단태아 기준 기록입니다.`);
+
+    const briefingText = lines.join("\n");
 
     return {
       days,
@@ -2084,10 +2283,17 @@
       recentValidKicks,
       recentHiccups,
       recentCompletedSessions,
+      recentOverTwoHourSessions,
+      recordedDaysCount,
       avgDaily,
       avgSessionText,
+      sessionDetailText,
+      trendSummaryText,
       golden,
+      tagFrequency,
       noteItems,
+      contractionSummary,
+      briefingText,
     };
   }
 
@@ -2148,7 +2354,22 @@
     html += `</div>`;
     els.briefingHeatmapContainer.innerHTML = html;
 
-    // 특이사항 메모 & 태그 리스트
+    // 증상 태그 빈도 & 특이사항 메모 리스트
+    if (els.briefingTagSummary) {
+      els.briefingTagSummary.innerHTML = "";
+      if (info.tagFrequency.length > 0) {
+        els.briefingTagSummary.classList.remove("hidden");
+        info.tagFrequency.forEach(([tag, count]) => {
+          const chip = document.createElement("span");
+          chip.className = "briefing-tag-chip";
+          chip.textContent = `${tag} ${count}회`;
+          els.briefingTagSummary.appendChild(chip);
+        });
+      } else {
+        els.briefingTagSummary.classList.add("hidden");
+      }
+    }
+
     els.briefingNotesCount.textContent = `${info.noteItems.length}건`;
     els.briefingNotesList.innerHTML = "";
     if (info.noteItems.length === 0) {
@@ -2156,7 +2377,7 @@
     } else {
       els.briefingNotesEmpty.classList.add("hidden");
       const frag = document.createDocumentFragment();
-      info.noteItems.slice(0, 10).forEach((item) => {
+      info.noteItems.slice(0, 5).forEach((item) => {
         const li = document.createElement("li");
         li.className = "briefing-note-item";
         const meta = document.createElement("span");
@@ -2173,26 +2394,35 @@
       });
       els.briefingNotesList.appendChild(frag);
     }
+
+    // 배뭉침·진통 이력 요약 UI
+    if (els.briefingContractionBadge && els.briefingContractionSummary) {
+      const cs = info.contractionSummary;
+      if (cs) {
+        els.briefingContractionBadge.textContent = `총 ${cs.totalCount}회`;
+        const dur24 = cs.avg24hDurSec !== null ? `${cs.avg24hDurSec}초` : "기록 없음";
+        const int24 = cs.avg24hIntervalMin !== null ? `${cs.avg24hIntervalMin}분` : "계산 불가";
+        const intAll = cs.avgAllIntervalMin !== null ? `${cs.avgAllIntervalMin}분` : "계산 불가";
+        els.briefingContractionSummary.innerHTML =
+          `<div>총 <strong>${cs.totalCount}회</strong> 기록 (최근 24시간 <strong>${cs.last24hCount}회</strong> · 최근 1시간 <strong>${cs.last1hCount}회</strong>)</div>` +
+          `<div>평균 지속시간: 24시간 <strong>${dur24}</strong> / 전체 <strong>${cs.avgAllDurSec}초</strong></div>` +
+          `<div>평균 간격: 24시간 <strong>${int24}</strong> / 전체 <strong>${intAll}</strong></div>` +
+          `<div>최근 수축: <strong>${formatKoreanDateTimeShort(cs.latestStartTime)}</strong> (지속 ${cs.latestDurationSec}초)</div>`;
+      } else {
+        els.briefingContractionBadge.textContent = "0건";
+        els.briefingContractionSummary.textContent = "기록된 배뭉침·진통 이력이 없어요.";
+      }
+    }
+
+    // 미리보기 원문 (복사 텍스트와 100% 동일)
+    if (els.briefingPreviewText) {
+      els.briefingPreviewText.textContent = info.briefingText;
+    }
   }
 
   async function copyClinicBriefingText() {
     const info = getBriefingSummaryData(state.briefingDays);
-    const weekStr = info.stage.ga ? `${info.stage.ga.weeks}주 ${info.stage.ga.days}일` : "미설정";
-    const lines = [
-      `[태동 진료실 브리핑 - 최근 ${info.days}일]`,
-      `- 태명 / 임신 주수: ${info.baby} / ${weekStr}`,
-      `- 일 평균 유효 태동: ${info.avgDaily}회 (총 ${info.recentValidKicks.length}회, 딸꾹질 ${info.recentHiccups.length}건 제외)`,
-      `- 10회 집중 측정 평균 소요 시간: ${info.avgSessionText} (완료 ${info.recentCompletedSessions.length}건)`,
-      `- 가장 활발한 시간대: ${info.golden}`,
-    ];
-    if (info.noteItems.length > 0) {
-      lines.push("- 특이사항 메모:");
-      info.noteItems.slice(0, 5).forEach((n) => {
-        const t = n.tags && n.tags.length > 0 ? n.tags.join(" ") + " " : "";
-        lines.push(`  · ${formatKoreanDateTimeShort(n.timestamp)}: ${t}${n.memo || ""}`);
-      });
-    }
-    const text = lines.join("\n");
+    const text = info.briefingText;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
@@ -2242,6 +2472,13 @@
     const step = plotW / 24;
     const barW = Math.max(6, step - 4);
 
+    const chartEmptyColor = getThemeCssVar("--chart-empty", "#F2E7E0");
+    const chartBarColor = getThemeCssVar("--chart-bar", "#F1AEA6");
+    const chartPeakColor = getThemeCssVar("--chart-bar-peak", "#D97367");
+    const textMutedColor = getThemeCssVar("--text-muted", "#82716C");
+    const textLightColor = getThemeCssVar("--text-light", "#A89893");
+    const borderColor = getThemeCssVar("--border", "#F2E4DC");
+
     let barsSvg = "";
     for (let h = 0; h < 24; h++) {
       const val = counts[h];
@@ -2249,24 +2486,24 @@
       const x = padL + h * step + (step - barW) / 2;
       const y = padT + plotH - barH;
       const isPeak = val > 0 && val === maxCount;
-      const fill = val === 0 ? "#F2E7E0" : isPeak ? "#D97367" : "#F1AEA6";
+      const fill = val === 0 ? chartEmptyColor : isPeak ? chartPeakColor : chartBarColor;
 
       barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="3" fill="${fill}">
         <title>${h}시: ${val}회</title>
       </rect>`;
 
       if (val > 0) {
-        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#82716C">${val}</text>`;
+        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${textMutedColor}">${val}</text>`;
       }
 
       if (h === 0 || h === 6 || h === 12 || h === 18 || h === 23) {
-        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="#A89893">${h}시</text>`;
+        barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10" fill="${textLightColor}">${h}시</text>`;
       }
     }
 
     els.hourlyChartContainer.innerHTML = `
       <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="시간대별 태동 막대 차트">
-        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#F2E4DC" stroke-width="1.2" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="${borderColor}" stroke-width="1.2" />
         ${barsSvg}
       </svg>
     `;
@@ -2304,26 +2541,34 @@
     const step = plotW / 7;
     const barW = 26;
 
+    const weekEmptyColor = getThemeCssVar("--chart-week-empty", "#EDE4DF");
+    const weekTodayColor = getThemeCssVar("--chart-week-today", "#6FA99B");
+    const weekBarColor = getThemeCssVar("--chart-week-bar", "#B5D8CF");
+    const textMainColor = getThemeCssVar("--text-main", "#3D312E");
+    const textMutedColor = getThemeCssVar("--text-muted", "#82716C");
+    const sageDeepColor = getThemeCssVar("--sage-deep", "#579385");
+    const borderColor = getThemeCssVar("--border", "#F2E4DC");
+
     let barsSvg = "";
     days.forEach((day, idx) => {
       const barH = day.count > 0 ? Math.max(8, (day.count / maxCount) * plotH) : 3;
       const x = padL + idx * step + (step - barW) / 2;
       const y = padT + plotH - barH;
-      const fill = day.count === 0 ? "#EDE4DF" : day.isToday ? "#6FA99B" : "#B5D8CF";
-      const labelColor = day.isToday ? "#3D312E" : "#82716C";
+      const fill = day.count === 0 ? weekEmptyColor : day.isToday ? weekTodayColor : weekBarColor;
+      const labelColor = day.isToday ? textMainColor : textMutedColor;
       const labelWeight = day.isToday ? "700" : "500";
 
       barsSvg += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${barH.toFixed(1)}" rx="6" fill="${fill}">
         <title>${day.label}: ${day.count}회</title>
       </rect>`;
 
-      barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${day.isToday ? "#579385" : "#82716C"}">${day.count}</text>`;
+      barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="${day.isToday ? sageDeepColor : textMutedColor}">${day.count}</text>`;
       barsSvg += `<text x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle" font-size="10.5" font-weight="${labelWeight}" fill="${labelColor}">${day.label}</text>`;
     });
 
     els.weeklyChartContainer.innerHTML = `
       <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="최근 7일 일별 태동 추이 차트">
-        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="#F2E4DC" stroke-width="1.2" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${width - padR}" y2="${padT + plotH}" stroke="${borderColor}" stroke-width="1.2" />
         ${barsSvg}
       </svg>
     `;
@@ -2657,13 +2902,13 @@
   }
 
   function renderStatsTab(status = getInactivityStatus()) {
+    applyTheme(state.prefs.theme);
     renderBriefingReport();
     renderHourlyChart();
     renderWeeklyChart();
     renderProfileSettingsUI();
     renderWidgetAndAlertSettings(status);
     renderPwaInstallUI();
-    renderServerSyncUI();
     els.totalKicksStored.textContent = `${state.kicks.length}건`;
     els.totalSessionsStored.textContent = `${state.sessions.length}건`;
   }
@@ -2808,6 +3053,7 @@
       app: "fetal-movement-tracker",
       version: 2,
       exportedAt: new Date().toISOString(),
+      theme: normalizeTheme(state.prefs.theme),
       userProfile: state.userProfile,
       kicks: state.kicks,
       sessions: state.sessions,
@@ -2841,14 +3087,19 @@
     showToast("JSON 백업 파일을 내보냈어요.");
   }
 
-  function applyImportedData(kicks, sessions, contractions, importedProfile, mode) {
+  function applyImportedData(kicks, sessions, contractions, importedProfile, importedTheme, mode) {
     if (mode === "replace") {
       state.kicks = kicks;
       state.sessions = sessions;
       state.contractions = contractions;
       if (importedProfile) {
         state.userProfile = normalizeUserProfile({ ...importedProfile, onboardingDone: true });
-        saveUserProfile({ skipAutoSync: true });
+        saveUserProfile();
+      }
+      if (importedTheme && THEMES[importedTheme]) {
+        state.prefs.theme = importedTheme;
+        savePrefs();
+        applyTheme(importedTheme);
       }
     } else {
       const existingKickIds = new Set(state.kicks.map((k) => k.id));
@@ -2906,6 +3157,10 @@
           .map(normalizeImportedContraction)
           .filter(Boolean);
         const importedProfile = parsed.userProfile && typeof parsed.userProfile === "object" ? parsed.userProfile : null;
+        const rawImportedTheme = typeof parsed.theme === "string"
+          ? parsed.theme
+          : (parsed.prefs && typeof parsed.prefs.theme === "string" ? parsed.prefs.theme : null);
+        const importedTheme = rawImportedTheme && THEMES[rawImportedTheme] ? rawImportedTheme : null;
 
         if (importedKicks.length === 0 && importedSessions.length === 0 && importedContractions.length === 0) {
           showToast("가져올 수 있는 유효한 기록이 없어요.");
@@ -2913,7 +3168,7 @@
         }
 
         if (state.kicks.length === 0 && state.sessions.length === 0 && state.contractions.length === 0) {
-          applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "replace");
+          applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, importedTheme, "replace");
           return;
         }
 
@@ -2923,8 +3178,8 @@
           altLabel: "기존과 합치기",
           confirmLabel: "덮어쓰기",
           confirmClass: "btn-primary-rose",
-          onAlt: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "merge"),
-          onConfirm: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, "replace"),
+          onAlt: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, importedTheme, "merge"),
+          onConfirm: () => applyImportedData(importedKicks, importedSessions, importedContractions, importedProfile, importedTheme, "replace"),
         });
       } catch (err) {
         console.error("JSON 파싱 오류:", err);
@@ -3009,6 +3264,7 @@
       }
     });
 
+    pipWin.document.documentElement.setAttribute("data-theme", normalizeTheme(state.prefs.theme));
     pipWin.document.body.className = "widget-mode";
     pipWin.document.body.innerHTML = `
       <main class="standalone-widget-shell pip-shell">
@@ -3016,8 +3272,8 @@
           <header class="widget-card-header">
             <div class="widget-brand">
               <svg viewBox="0 0 36 36" width="22" height="22" fill="none" aria-hidden="true">
-                <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
-                <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+                <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
+                <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
               </svg>
               <strong class="widget-brand-title">태동 간편 위젯</strong>
             </div>
@@ -3518,18 +3774,15 @@
       if (btn) btn.addEventListener("click", handleInstallAppClick);
     });
 
-    // 로컬 서버 연결 & 동기화
-    [els.startCopyUrlBtn, els.settingsCopyUrlBtn].forEach((btn) => {
-      if (btn) btn.addEventListener("click", copyLanUrl);
-    });
-    [els.quickSyncBtn, els.serverSyncNowBtn].forEach((btn) => {
-      if (btn) btn.addEventListener("click", () => syncWithServer({ mode: "merge", silent: false }));
-    });
-    if (els.prefAutoServerSync) {
-      els.prefAutoServerSync.addEventListener("change", () => {
-        state.prefs.autoServerSync = els.prefAutoServerSync.checked;
+    // 색상 테마 선택
+    if (els.themeSelectorGrid) {
+      els.themeSelectorGrid.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-theme-choice]");
+        if (!btn) return;
+        const themeId = normalizeTheme(btn.dataset.themeChoice);
+        applyTheme(themeId, { reRenderCharts: true });
         savePrefs();
-        showToast(state.prefs.autoServerSync ? "자동 서버 동기화가 켜졌어요." : "자동 서버 동기화가 꺼졌어요.");
+        showToast(`${THEMES[themeId].label} 테마를 적용했어요.`);
       });
     }
 
@@ -3550,6 +3803,7 @@
     window.addEventListener("storage", (e) => {
       if (Object.values(STORAGE_KEYS).includes(e.key)) {
         loadState();
+        applyTheme(state.prefs.theme);
         syncTimerLoop();
         syncContractionTimerLoop();
         renderAll();
@@ -3667,13 +3921,13 @@
         els.pwaInstallStatusDesc.textContent = "이미 앱으로 설치되어 독립 창에서 실행 중이에요. 오프라인에서도 기록할 수 있습니다.";
       } else if (canNativeInstall) {
         els.pwaInstallStatusBadge.textContent = "설치 가능";
-        els.pwaInstallStatusDesc.textContent = "아래 [앱으로 설치하기] 버튼을 누르면 스마트폰 홈 화면이나 PC 바탕화면에 앱으로 설치돼요.";
+        els.pwaInstallStatusDesc.textContent = "아래 [앱으로 설치하기] 버튼을 누르면 홈 화면에 앱으로 설치돼요.";
       } else if (showIosGuide) {
         els.pwaInstallStatusBadge.textContent = "iOS 안내";
         els.pwaInstallStatusDesc.textContent = "Safari 공유(□↑) → '홈 화면에 추가'를 선택하면 앱 아이콘이 생성돼요.";
       } else if (window.location.protocol === "file:") {
         els.pwaInstallStatusBadge.textContent = "로컬 파일";
-        els.pwaInstallStatusDesc.textContent = "앱 설치(PWA)를 사용하려면 PC에서 '앱 실행하기.bat' 또는 웹 서버(http/https)로 열어주세요.";
+        els.pwaInstallStatusDesc.textContent = "로컬 파일 모드에서는 앱 설치(PWA) 등 일부 브라우저 기능이 제한될 수 있어요.";
       } else {
         els.pwaInstallStatusBadge.textContent = "웹 사용 중";
         els.pwaInstallStatusDesc.textContent = "브라우저 메뉴에서 '앱 설치' 또는 '홈 화면에 추가'를 선택해 설치할 수 있어요.";
@@ -3686,244 +3940,7 @@
   function updateStartConnectCardVisibility() {
     if (!els.startConnectCard) return;
     const installVisible = els.startInstallBox && !els.startInstallBox.classList.contains("hidden");
-    const serverVisible = serverState.connected;
-    els.startConnectCard.classList.toggle("hidden", !(installVisible || serverVisible));
-  }
-
-  // 로컬 서버 연결 및 PC↔폰 원클릭 동기화
-  function mergeServerRecords(remoteKicks = [], remoteSessions = [], remoteContractions = [], remoteProfile = null) {
-    const normalizedKicks = (Array.isArray(remoteKicks) ? remoteKicks : [])
-      .map(normalizeImportedKick)
-      .filter(Boolean);
-    const normalizedSessions = (Array.isArray(remoteSessions) ? remoteSessions : [])
-      .map(normalizeImportedSession)
-      .filter(Boolean);
-    const normalizedContractions = (Array.isArray(remoteContractions) ? remoteContractions : [])
-      .map(normalizeImportedContraction)
-      .filter(Boolean);
-
-    const existingKickIds = new Set(state.kicks.map((k) => k.id));
-    normalizedKicks.forEach((k) => {
-      if (!existingKickIds.has(k.id)) {
-        state.kicks.push(k);
-        existingKickIds.add(k.id);
-      }
-    });
-    state.kicks.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
-    const existingSessionIds = new Set(state.sessions.map((s) => s.id));
-    normalizedSessions.forEach((s) => {
-      if (!existingSessionIds.has(s.id)) {
-        state.sessions.push(s);
-        existingSessionIds.add(s.id);
-      }
-    });
-    state.sessions.sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime());
-
-    const existingContractionIds = new Set(state.contractions.map((c) => c.id));
-    normalizedContractions.forEach((c) => {
-      if (!existingContractionIds.has(c.id)) {
-        state.contractions.push(c);
-        existingContractionIds.add(c.id);
-      }
-    });
-    state.contractions.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
-
-    if (remoteProfile && typeof remoteProfile === "object" && !state.userProfile.edd && remoteProfile.edd) {
-      state.userProfile = normalizeUserProfile(remoteProfile);
-      saveUserProfile({ skipAutoSync: true });
-    }
-  }
-
-  function formatSyncTimeLabel(iso) {
-    if (!iso) return "동기화 대기 중";
-    return `마지막 동기화: ${formatKoreanDateTimeShort(iso)}`;
-  }
-
-  function renderServerSyncUI() {
-    if (isWidgetMode) return;
-
-    const primaryLanUrl = serverState.lanUrls[0] || serverState.localUrl || window.location.origin;
-
-    if (els.startServerBadge) {
-      els.startServerBadge.classList.toggle("hidden", !serverState.connected);
-    }
-    if (els.startServerBox) {
-      els.startServerBox.classList.toggle("hidden", !serverState.connected);
-    }
-    if (els.startLanUrlCode) {
-      els.startLanUrlCode.textContent = primaryLanUrl;
-    }
-    if (els.quickSyncBtn) {
-      els.quickSyncBtn.disabled = serverState.isSyncing;
-      els.quickSyncBtn.textContent = serverState.isSyncing ? "동기화 중..." : "PC ↔ 폰 지금 동기화";
-    }
-    if (els.quickSyncStatus) {
-      els.quickSyncStatus.textContent = formatSyncTimeLabel(serverState.lastSyncedAt);
-    }
-
-    if (els.serverSyncBadge) {
-      els.serverSyncBadge.textContent = serverState.connected ? "로컬 서버 연결됨" : "단독 저장 모드";
-      els.serverSyncBadge.className = serverState.connected ? "badge-sage" : "badge-soft";
-    }
-    if (els.serverSyncControls) {
-      els.serverSyncControls.classList.toggle("hidden", !serverState.connected);
-    }
-    if (els.serverSyncHelpText) {
-      els.serverSyncHelpText.classList.toggle("hidden", serverState.connected);
-    }
-    if (els.settingsLanUrlCode) {
-      els.settingsLanUrlCode.textContent = primaryLanUrl;
-    }
-    if (els.serverSyncNowBtn) {
-      els.serverSyncNowBtn.disabled = serverState.isSyncing;
-      els.serverSyncNowBtn.textContent = serverState.isSyncing ? "동기화 중..." : "지금 동기화하기";
-    }
-    if (els.serverLastSyncText) {
-      els.serverLastSyncText.textContent = formatSyncTimeLabel(serverState.lastSyncedAt);
-    }
-    if (els.prefAutoServerSync) {
-      els.prefAutoServerSync.checked = state.prefs.autoServerSync;
-    }
-
-    updateStartConnectCardVisibility();
-  }
-
-  async function copyLanUrl() {
-    const targetUrl = serverState.lanUrls[0] || serverState.localUrl || window.location.origin;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(targetUrl);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = targetUrl;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        ta.remove();
-      }
-      showToast(`접속 주소를 복사했어요: ${targetUrl}`);
-    } catch (err) {
-      showToast(`주소: ${targetUrl}`);
-    }
-  }
-
-  async function syncWithServer({ mode = "merge", silent = false } = {}) {
-    if (!serverState.connected) {
-      if (!silent) showToast("로컬 서버에 연결되지 않아 기기에만 저장돼요.");
-      return false;
-    }
-    if (serverState.isSyncing) return false;
-
-    serverState.isSyncing = true;
-    renderServerSyncUI();
-
-    try {
-      if (mode === "merge") {
-        const getRes = await fetch("./api/data", { cache: "no-store" });
-        if (!getRes.ok) throw new Error(`HTTP ${getRes.status}`);
-        const remoteData = await getRes.json();
-        if (remoteData && remoteData.ok !== false) {
-          mergeServerRecords(remoteData.kicks, remoteData.sessions, remoteData.contractions, remoteData.userProfile);
-          saveMainData({ skipAutoSync: true });
-        }
-      }
-
-      const postRes = await fetch("./api/data", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          version: 2,
-          userProfile: state.userProfile,
-          kicks: state.kicks,
-          sessions: state.sessions,
-          contractions: state.contractions,
-        }),
-      });
-      if (!postRes.ok) throw new Error(`HTTP ${postRes.status}`);
-      const postJson = await postRes.json();
-      if (!postJson || postJson.ok === false) {
-        throw new Error("Offline or server rejected sync");
-      }
-
-      serverState.lastSyncedAt = postJson.updatedAt || new Date().toISOString();
-      renderAll();
-      if (!silent) {
-        showToast(`동기화 완료! (태동 ${state.kicks.length}건, 10회 측정 ${state.sessions.length}건)`);
-      }
-      return true;
-    } catch (err) {
-      if (!silent) {
-        showToast("서버 동기화에 실패했어요. 오프라인 저장은 유지됩니다.");
-      }
-      return false;
-    } finally {
-      serverState.isSyncing = false;
-      renderServerSyncUI();
-    }
-  }
-
-  async function probeLocalServer() {
-    const proto = window.location.protocol;
-    const host = (window.location.hostname || "").toLowerCase();
-    const isGitHubPages = host === "github.io" || host.endsWith(".github.io");
-    if ((proto !== "http:" && proto !== "https:") || isGitHubPages) {
-      serverState.connected = false;
-      renderServerSyncUI();
-      return;
-    }
-
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 1800) : null;
-
-    try {
-      const res = await fetch("./api/info", {
-        cache: "no-store",
-        signal: controller ? controller.signal : undefined,
-      });
-      if (!res.ok) {
-        serverState.connected = false;
-        renderServerSyncUI();
-        return;
-      }
-      const info = await res.json();
-      if (!info || info.ok !== true) {
-        serverState.connected = false;
-        renderServerSyncUI();
-        return;
-      }
-
-      serverState.connected = true;
-      serverState.lanUrls = Array.isArray(info.lanUrls) ? info.lanUrls : [];
-      serverState.localUrl = info.localUrl || window.location.origin;
-      serverState.lastSyncedAt = info.updatedAt || null;
-
-      if (state.kicks.length === 0 && state.sessions.length === 0 && info.hasSyncData) {
-        const dataRes = await fetch("./api/data", { cache: "no-store" });
-        if (dataRes.ok) {
-          const remote = await dataRes.json();
-          if (remote && remote.ok) {
-            mergeServerRecords(remote.kicks, remote.sessions, remote.contractions, remote.userProfile);
-            if (state.kicks.length > 0 || state.sessions.length > 0) {
-              saveMainData({ skipAutoSync: true });
-              renderAll();
-              if (!isWidgetMode) {
-                showToast("로컬 서버에 저장된 기록을 불러왔어요.");
-              }
-            }
-          }
-        }
-      }
-
-      renderServerSyncUI();
-    } catch (err) {
-      serverState.connected = false;
-      renderServerSyncUI();
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
+    els.startConnectCard.classList.toggle("hidden", !installVisible);
   }
 
   function init() {
@@ -3935,6 +3952,7 @@
         syncChannel.addEventListener("message", (e) => {
           if (e.data && e.data.senderId !== INSTANCE_ID) {
             loadState();
+            applyTheme(state.prefs.theme);
             syncTimerLoop();
             syncContractionTimerLoop();
             renderAll();
@@ -3947,6 +3965,7 @@
 
     cacheDom();
     loadState();
+    applyTheme(state.prefs.theme);
     pullFromAndroidBridge({ isInit: true, showToastOnNew: true });
     bindEvents();
     syncTimerLoop();
@@ -3993,7 +4012,6 @@
     }
 
     registerServiceWorker();
-    probeLocalServer();
 
     relativeTimeIntervalId = setInterval(() => {
       updateElapsedAndAlertUI();

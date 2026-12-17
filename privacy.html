@@ -9,6 +9,17 @@
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("fetalMovementTracker_v1_prefs");
+        var theme = raw ? JSON.parse(raw).theme : "coral";
+        if (["coral", "lavender", "sage", "sky"].indexOf(theme) !== -1) {
+          document.documentElement.setAttribute("data-theme", theme);
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="legal-shell">
@@ -58,9 +69,6 @@
               <strong>저장 위치(100% 로컬 저장):</strong>
               웹 브라우저 및 PWA 환경에서는 브라우저의 <code>localStorage</code>에 저장되며, Android 앱 환경에서는 앱 내부 저장소(<code>SharedPreferences</code> 및 WebView 로컬 저장소)에만 저장됩니다.
             </li>
-            <li>
-              <strong>선택적 PC ↔ 스마트폰 로컬 동기화:</strong> 이용자가 직접 PC에서 로컬 동기화 도구(<code>server.py</code>)를 실행해 동일 Wi-Fi 내 기기 간 동기화를 사용하는 경우에도, 데이터는 외부 인터넷이나 개발자 서버를 거치지 않고 이용자의 로컬 네트워크 내에서만 직접 교환됩니다.
-            </li>
           </ul>
         </section>
 
@@ -105,7 +113,7 @@
           <h2>4. 이용자의 권리 및 데이터 파기 방법</h2>
           <p>모든 데이터는 이용자의 기기에만 저장되므로, 이용자는 언제든지 직접 데이터를 열람·백업·삭제할 수 있습니다.</p>
           <ul>
-            <li><strong>앱 내 즉시 삭제:</strong> 앱 하단 <strong>[리포트·설정 &gt; 데이터 백업 및 기기 동기화 &gt; 전체 데이터 초기화]</strong>를 선택하면 저장된 모든 태동·측정·배뭉침 기록이 즉시 영구 삭제됩니다.</li>
+            <li><strong>앱 내 즉시 삭제:</strong> 앱 하단 <strong>[리포트·설정 &gt; 데이터 백업 및 복원 &gt; 전체 데이터 초기화]</strong>를 선택하면 저장된 모든 태동·측정·배뭉침 기록이 즉시 영구 삭제됩니다.</li>
             <li><strong>웹 브라우저 환경 삭제:</strong> 브라우저 설정에서 해당 사이트의 저장 데이터(캐시 및 <code>localStorage</code>)를 삭제하면 모든 데이터가 파기됩니다.</li>
             <li><strong>Android 앱 환경 삭제:</strong> 기기 설정에서 앱의 저장공간(데이터)을 삭제하거나 앱을 제거(언인스톨)하면 기기 내 모든 기록이 영구적으로 파기됩니다.</li>
           </ul>

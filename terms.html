@@ -9,6 +9,17 @@
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
   <link rel="stylesheet" href="./styles.css" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("fetalMovementTracker_v1_prefs");
+        var theme = raw ? JSON.parse(raw).theme : "coral";
+        if (["coral", "lavender", "sage", "sky"].indexOf(theme) !== -1) {
+          document.documentElement.setAttribute("data-theme", theme);
+        }
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <div class="legal-shell">
@@ -33,7 +44,7 @@
       <article class="legal-card">
         <div class="legal-hero-meta">
           <span class="legal-pill legal-pill-rose">의료기기 아님 · 관찰 보조용</span>
-          <span class="legal-date">시행일자: 2026년 12월 15일 (v1.0)</span>
+          <span class="legal-date">시행일자: 2026년 12월 17일 (v1.1)</span>
         </div>
 
         <h1 class="legal-page-title">서비스 이용약관 및 의료 면책조항</h1>
@@ -42,13 +53,16 @@
         </p>
 
         <div class="legal-highlight-box is-warning" role="note">
-          <strong>중요 고지:</strong> 본 앱은 <strong>의료기기가 아니며</strong>, 질병이나 임신 상태의 진단·치료·예측을 제공하지 않습니다. 태동 감소나 이상 증상이 느껴질 경우 즉시 산부인과 전문의의 진료를 받으세요.
+          <strong>중요 고지:</strong> 본 앱은 <strong>의료기기가 아니며</strong>, 질병이나 임신 상태의 진단·치료·예측을 제공하지 않습니다. 또한 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 태동 감소나 이상 증상이 느껴질 경우 즉시 산부인과 전문의의 진료를 받으세요.
         </div>
 
         <section class="legal-section">
-          <h2>제1조 (서비스의 목적)</h2>
+          <h2>제1조 (서비스의 목적 및 적용 대상)</h2>
           <p>
-            본 앱은 임산부가 일상생활에서 태동의 횟수와 느낌, 10회 태동 집중 측정 시간, 배뭉침·진통 간격 등을 스스로 기록하고 진료 상담 시 참고할 수 있도록 돕는 <strong>자가 관찰 보조용 웰니스 앱</strong>입니다.
+            본 앱은 임산부가 일상생활에서 태동의 횟수와 느낌, 10회 태동 집중 측정 시간, 배뭉침·진통 간격 등을 스스로 기록하고 진료 상담 시 참고할 수 있도록 돕는 <strong>단태아 기준 자가 관찰 보조용 웰니스 앱</strong>입니다.
+          </p>
+          <p>
+            <strong>다태아(쌍둥이·세쌍둥이 등) 안내:</strong> 본 앱은 다태아의 태아별 움직임을 개별적으로 구분하여 기록·통계 처리하는 기능을 지원하지 않습니다. 다태아 임신 중인 경우 담당 산부인과 전문의의 안내에 따른 별도의 관찰 및 진료 지침을 우선 따르시기 바랍니다.
           </p>
         </section>
 
@@ -113,7 +127,7 @@
             본 약관과 관련한 문의사항은 아래 채널을 통해 전달하실 수 있습니다. 약관이 변경되는 경우 시행일자와 변경 내용을 본 페이지에 게시합니다.
           </p>
           <div class="legal-contact-box">
-            <div><strong>시행일자:</strong> 2026년 12월 15일</div>
+            <div><strong>시행일자:</strong> 2026년 12월 17일</div>
             <div><strong>GitHub 저장소 문의:</strong> <a href="https://github.com/joy-sohee/fetal-movement-tracker/issues" target="_blank" rel="noopener noreferrer">github.com/joy-sohee/fetal-movement-tracker/issues</a></div>
             <div><strong>이메일 문의:</strong> <a href="mailto:joy.sohee.official@gmail.com">joy.sohee.official@gmail.com</a></div>
           </div>

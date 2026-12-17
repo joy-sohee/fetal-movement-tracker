@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#FFF9F5" />
+  <meta name="theme-color" id="metaThemeColor" content="#FFF9F5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="태동 기록" />
@@ -12,6 +12,18 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("fetalMovementTracker_v1_prefs");
+        var theme = raw ? JSON.parse(raw).theme : "coral";
+        var colors = { coral: "#FFF9F5", lavender: "#FAF8FF", sage: "#F5FBF8", sky: "#F5FAFF" };
+        if (colors[theme]) {
+          document.documentElement.setAttribute("data-theme", theme);
+          var meta = document.getElementById("metaThemeColor");
+          if (meta) meta.setAttribute("content", colors[theme]);
+        }
+      } catch (e) {}
+    })();
     if (location.protocol === "http:" || location.protocol === "https:") {
       var manifestLink = document.createElement("link");
       manifestLink.rel = "manifest";
@@ -28,8 +40,8 @@
       <div class="header-brand">
         <div class="brand-icon" aria-hidden="true">
           <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
-            <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
-            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+            <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
+            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
             <circle cx="22.5" cy="14.5" r="1.4" fill="#FFF9F5" opacity="0.7" />
           </svg>
         </div>
@@ -91,7 +103,6 @@
             <div class="stage-banner-top">
               <div class="stage-banner-badge-wrap">
                 <span class="badge-sage" id="stageModeBadge">맞춤 가이드</span>
-                <span class="first-kick-pill hidden" id="firstKickBadge">✨ 첫 태동 기념</span>
               </div>
               <button type="button" class="stage-action-link hidden" id="stageBannerActionBtn">설정하기</button>
             </div>
@@ -227,35 +238,20 @@
             </div>
           </section>
 
-          <!-- 시작 페이지: 앱 설치 & 스마트폰 연결·동기화 빠른 안내 -->
-          <section class="card connect-quick-card hidden" id="startConnectCard" aria-label="앱 설치 및 기기 연결 안내">
+          <!-- 시작 페이지: 앱 설치 빠른 안내 -->
+          <section class="card connect-quick-card hidden" id="startConnectCard" aria-label="앱 설치 안내">
             <div class="card-header compact-header">
               <div>
-                <h2 class="card-title">앱 설치 · 기기 연결</h2>
-                <p class="card-desc" id="startConnectSubtitle">폰과 PC 어디서나 앱처럼 바로 사용할 수 있어요</p>
+                <h2 class="card-title">앱 설치 안내</h2>
+                <p class="card-desc" id="startConnectSubtitle">홈 화면에 설치해 오프라인에서도 앱처럼 바로 사용할 수 있어요</p>
               </div>
-              <span class="badge-sage hidden" id="startServerBadge">로컬 서버</span>
             </div>
 
             <div class="install-prompt-box hidden" id="startInstallBox">
-              <p class="install-guide-text" id="startInstallDesc">홈 화면이나 바탕화면에 앱으로 설치해 오프라인에서도 빠르게 기록하세요.</p>
+              <p class="install-guide-text" id="startInstallDesc">홈 화면에 앱으로 설치해 오프라인에서도 빠르게 기록하세요.</p>
               <button type="button" class="btn-primary-rose btn-full hidden" id="startInstallBtn">앱으로 설치하기</button>
               <div class="ios-guide-pill hidden" id="startIosGuide">
                 <strong>iPhone / iPad 설치 방법:</strong> Safari 하단(또는 상단) <strong>공유(□↑)</strong> → <strong>홈 화면에 추가</strong>를 눌러주세요.
-              </div>
-            </div>
-
-            <div class="server-connect-box hidden" id="startServerBox">
-              <div class="lan-url-row">
-                <div class="lan-url-info">
-                  <span class="lan-url-label">같은 와이파이 스마트폰 접속 주소</span>
-                  <code class="lan-url-code" id="startLanUrlCode">http://localhost:8765</code>
-                </div>
-                <button type="button" class="btn-outline btn-compact" id="startCopyUrlBtn">주소 복사</button>
-              </div>
-              <div class="sync-quick-row">
-                <button type="button" class="btn-primary-sage btn-compact" id="quickSyncBtn">PC ↔ 폰 지금 동기화</button>
-                <span class="sync-status-text" id="quickSyncStatus">대기 중</span>
               </div>
             </div>
           </section>
@@ -347,7 +343,7 @@
             </div>
 
             <div class="medical-notice" role="note">
-              <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+              <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 단태아 기준 산모의 일상적인 관찰을 돕기 위한 보조 도구이며(다태아 개별 구분 기록 미지원), 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
             </div>
           </section>
 
@@ -470,11 +466,29 @@
 
           <div class="briefing-section">
             <div class="briefing-subhead">
-              <strong>특이사항 메모 · 동반 증상</strong>
+              <strong>증상 태그 빈도 · 특이사항 메모</strong>
               <span class="badge-soft" id="briefingNotesCount">0건</span>
             </div>
+            <div class="briefing-tag-row hidden" id="briefingTagSummary"></div>
             <ul class="briefing-notes-list" id="briefingNotesList"></ul>
             <p class="briefing-notes-empty hidden" id="briefingNotesEmpty">선택한 기간 내 메모나 증상 태그가 포함된 기록이 없어요.</p>
+          </div>
+
+          <div class="briefing-section" id="briefingContractionSection">
+            <div class="briefing-subhead">
+              <strong>배뭉침 · 진통 이력 요약</strong>
+              <span class="badge-soft" id="briefingContractionBadge">0건</span>
+            </div>
+            <div class="briefing-contraction-box" id="briefingContractionSummary">
+              기록된 배뭉침·진통 이력이 없어요.
+            </div>
+          </div>
+
+          <div class="briefing-section">
+            <div class="briefing-subhead">
+              <strong>진료실 브리핑 요약 미리보기 (복사 원문)</strong>
+            </div>
+            <pre class="briefing-preview-box" id="briefingPreviewText" aria-label="진료실 브리핑 요약 미리보기"></pre>
           </div>
 
           <button type="button" class="btn-outline btn-full" id="copyBriefingBtn">진료실 브리핑 요약 복사하기</button>
@@ -502,6 +516,58 @@
             <span class="badge-soft" id="weeklyAvgBadge">일 평균 0회</span>
           </div>
           <div class="chart-wrap" id="weeklyChartContainer" aria-label="최근 7일 태동 추이 차트"></div>
+        </section>
+
+        <!-- 화면 색상 테마 설정 -->
+        <section class="card" id="themeSettingsCard" aria-label="화면 색상 테마 설정">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">화면 색상 테마</h2>
+              <p class="card-desc">편안한 분위기의 색상 테마를 선택하면 즉시 적용돼요</p>
+            </div>
+          </div>
+          <div class="theme-grid" id="themeSelectorGrid" role="group" aria-label="색상 테마 선택">
+            <button type="button" class="theme-swatch-btn active" data-theme-choice="coral" aria-pressed="true">
+              <span class="theme-swatch-dots" aria-hidden="true">
+                <span class="theme-swatch-dot" style="background:#E88D82"></span>
+                <span class="theme-swatch-dot" style="background:#6FA99B"></span>
+              </span>
+              <span class="theme-swatch-label">
+                <span>코랄 피치</span>
+                <span class="theme-swatch-sub">기본 테마</span>
+              </span>
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-choice="lavender" aria-pressed="false">
+              <span class="theme-swatch-dots" aria-hidden="true">
+                <span class="theme-swatch-dot" style="background:#9B82D9"></span>
+                <span class="theme-swatch-dot" style="background:#6CA89B"></span>
+              </span>
+              <span class="theme-swatch-label">
+                <span>라벤더</span>
+                <span class="theme-swatch-sub">포근한 보라</span>
+              </span>
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-choice="sage" aria-pressed="false">
+              <span class="theme-swatch-dots" aria-hidden="true">
+                <span class="theme-swatch-dot" style="background:#63A391"></span>
+                <span class="theme-swatch-dot" style="background:#D48E73"></span>
+              </span>
+              <span class="theme-swatch-label">
+                <span>세이지 그린</span>
+                <span class="theme-swatch-sub">차분한 그린</span>
+              </span>
+            </button>
+            <button type="button" class="theme-swatch-btn" data-theme-choice="sky" aria-pressed="false">
+              <span class="theme-swatch-dots" aria-hidden="true">
+                <span class="theme-swatch-dot" style="background:#689ED6"></span>
+                <span class="theme-swatch-dot" style="background:#69A89D"></span>
+              </span>
+              <span class="theme-swatch-label">
+                <span>스카이 블루</span>
+                <span class="theme-swatch-sub">맑은 하늘</span>
+              </span>
+            </button>
+          </div>
         </section>
 
         <!-- 엄마·아기 프로필 & 주수/취침 설정 -->
@@ -559,6 +625,10 @@
             <div class="profile-actions-row">
               <button type="button" class="btn-primary-sage" id="saveProfileBtn">프로필 저장하기</button>
               <a href="#" class="btn-outline hidden" id="profileCallHospitalLink">산부인과 전화하기</a>
+            </div>
+
+            <div class="singleton-note-box" role="note">
+              <strong>단태아 기준 기록 안내:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 다태아 임신 중인 경우 주치의 안내에 따라 별도 관찰 방법을 따라주세요.
             </div>
           </div>
         </section>
@@ -650,10 +720,10 @@
             <!-- 앱 설치 (PWA) 안내 -->
             <div class="pwa-tip-box" id="settingsPwaBox">
               <div class="pwa-tip-header">
-                <strong>앱으로 설치하기 (PC · Android · iOS)</strong>
+                <strong>앱으로 설치하기 (Android · iOS · 웹)</strong>
                 <span class="badge-soft" id="pwaInstallStatusBadge">확인 중</span>
               </div>
-              <p id="pwaInstallStatusDesc">Chrome/Edge에서는 앱처럼 설치해 오프라인에서도 사용할 수 있고, iOS Safari는 공유(□↑) → 홈 화면에 추가로 설치할 수 있어요.</p>
+              <p id="pwaInstallStatusDesc">스마트폰 홈 화면에 앱처럼 설치해 오프라인에서도 사용할 수 있고, iOS Safari는 공유(□↑) → 홈 화면에 추가로 설치할 수 있어요.</p>
               <div class="pwa-install-actions">
                 <button type="button" class="btn-primary-rose btn-compact hidden" id="settingsInstallBtn">앱으로 설치하기</button>
               </div>
@@ -665,35 +735,8 @@
         <section class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">데이터 백업 및 기기 동기화</h2>
-              <p class="card-desc">기기에 안전하게 저장되며 로컬 서버 연결 시 PC와 폰을 동기화할 수 있어요</p>
-            </div>
-          </div>
-
-          <div class="server-sync-panel" id="serverSyncPanel">
-            <div class="server-sync-header">
-              <strong class="setting-title">PC ↔ 스마트폰 로컬 동기화</strong>
-              <span class="badge-soft" id="serverSyncBadge">단독 저장 모드</span>
-            </div>
-            <p class="setting-desc" id="serverSyncHelpText">
-              PC에서 <code>앱 실행하기.bat</code> 또는 <code>server.py</code>를 실행하고 같은 와이파이로 접속하면 원클릭 동기화를 사용할 수 있어요.
-            </p>
-            <div class="server-sync-controls hidden" id="serverSyncControls">
-              <div class="lan-url-row">
-                <div class="lan-url-info">
-                  <span class="lan-url-label">폰에서 열기 (같은 와이파이)</span>
-                  <code class="lan-url-code" id="settingsLanUrlCode">http://localhost:8765</code>
-                </div>
-                <button type="button" class="btn-outline btn-compact" id="settingsCopyUrlBtn">주소 복사</button>
-              </div>
-              <div class="sync-quick-row">
-                <button type="button" class="btn-primary-sage btn-compact" id="serverSyncNowBtn">지금 동기화하기</button>
-                <span class="sync-status-text" id="serverLastSyncText">동기화 대기 중</span>
-              </div>
-              <label class="sync-toggle">
-                <input type="checkbox" id="prefAutoServerSync" checked />
-                <span>기록·삭제 시 로컬 서버에 자동 반영하기</span>
-              </label>
+              <h2 class="card-title">데이터 백업 및 복원</h2>
+              <p class="card-desc">모든 기록은 기기 내부에만 안전하게 저장되며 JSON 파일로 백업·복원할 수 있어요</p>
             </div>
           </div>
 
@@ -725,7 +768,7 @@
         <!-- 법적·의료적 고지 카드 -->
         <section class="card disclaimer-card" id="settingsDisclaimerBox" aria-label="법적 및 의료적 안내 고지">
           <div class="medical-notice medical-notice-clean" role="note">
-            <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+            <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 또한 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
           </div>
           <div class="legal-links-row" aria-label="법적 문서 및 약관">
             <a href="./privacy.html" class="legal-link-btn">개인정보처리방침</a>
@@ -734,7 +777,7 @@
         </section>
 
         <footer class="app-footer">
-          <p>아기 태동 기록 앱 · 모든 기록은 산모의 관찰 보조용이며 의학적 진단을 대체하지 않습니다.</p>
+          <p>아기 태동 기록 앱 · 단태아 기준 산모의 자가 관찰 보조용이며 의학적 진단을 대체하지 않습니다.</p>
           <p class="footer-legal-links">
             <a href="./privacy.html">개인정보처리방침</a>
             <span aria-hidden="true">·</span>
@@ -807,8 +850,8 @@
       <header class="widget-card-header">
         <div class="widget-brand">
           <svg viewBox="0 0 36 36" width="24" height="24" fill="none" aria-hidden="true">
-            <circle cx="18" cy="18" r="17" fill="#FDE6E1" />
-            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="#E88D82" />
+            <circle cx="18" cy="18" r="17" fill="var(--bg-soft-rose, #FDE6E1)" />
+            <path d="M18 26.2c-.5 0-1-.2-1.4-.5-3.4-2.8-6.6-5.7-6.6-9.3 0-2.5 1.9-4.4 4.3-4.4 1.5 0 2.9.8 3.7 2 0.8-1.2 2.2-2 3.7-2 2.4 0 4.3 1.9 4.3 4.4 0 3.6-3.2 6.5-6.6 9.3-.4.3-.9.5-1.4.5Z" fill="var(--rose, #E88D82)" />
           </svg>
           <strong class="widget-brand-title">태동 간편 위젯</strong>
         </div>
@@ -883,7 +926,7 @@
         </div>
 
         <div class="medical-notice" role="note">
-          <strong>의료 안내 고지:</strong> 본 앱의 태동 기록 및 알림 기능은 산모의 일상적인 관찰을 돕기 위한 보조 도구이며, 전문적인 의학적 진단이나 진료를 대신하지 않습니다. 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
+          <strong>의료 및 사용 범위 고지:</strong> 본 앱은 <strong>다태아(쌍둥이 등) 개별 구분 기록은 지원하지 않으며 단태아 기준 자가 관찰 보조용</strong>입니다. 태동 기록 및 알림 기능은 전문적인 의학적 진단이나 진료를 대신하지 않으므로, 기록 횟수가 기준을 충족하더라도 <strong>평소보다 태동이 현저히 줄어든 느낌이 들거나, 질 출혈, 규칙적인 배뭉침(진통), 심한 복통 등 이상 증상이 동반될 경우</strong> 즉시 산부인과 전문의의 진료를 받으시기 바랍니다.
         </div>
         <p class="onboarding-legal-links">
           <a href="./privacy.html">개인정보처리방침</a>
