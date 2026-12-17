@@ -24,3 +24,6 @@
 # Keep Google Mobile Ads (AdMob) classes and listeners
 -keep class com.google.android.gms.ads.** { *; }
 -dontwarn com.google.android.gms.ads.**
+# Android 15 (API 35) runtime-checked class referenced by play-services-ads 23.6.0 under compileSdk 34
+-dontwarn android.media.LoudnessCodecController
+-dontwarn android.media.LoudnessCodecController$*
