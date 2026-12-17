@@ -35,3 +35,7 @@ android/app/src/main/assets/www/
 *.jks
 *.p12
 
+# Google Play 스토어 등록용 에셋
+store-assets/
+
+
