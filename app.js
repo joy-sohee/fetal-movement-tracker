@@ -259,8 +259,7 @@
     // 카운팅 & 위젯 & 알림 설정
     els.burstDebounceChips = document.getElementById("burstDebounceChips");
     els.prefFloatingWidgetEnabled = document.getElementById("prefFloatingWidgetEnabled");
-    els.openPipWidgetBtn = document.getElementById("openPipWidgetBtn");
-    els.openPopupWidgetBtn = document.getElementById("openPopupWidgetBtn");
+    els.openQuickWidgetBtn = document.getElementById("openQuickWidgetBtn");
     els.widgetSupportHint = document.getElementById("widgetSupportHint");
     els.thresholdStageHint = document.getElementById("thresholdStageHint");
     els.alertThresholdChips = document.getElementById("alertThresholdChips");
@@ -3424,13 +3423,28 @@
     if (els.prefFloatingWidgetEnabled) {
       els.prefFloatingWidgetEnabled.checked = state.prefs.floatingWidgetEnabled;
     }
-    if (els.widgetSupportHint) {
+    if (els.widgetSupportHint || els.openQuickWidgetBtn) {
       if (getAndroidBridge()) {
-        els.widgetSupportHint.textContent = "폰 바탕화면에 '꼬물꼬물 태동 기록' 홈 화면 위젯을 추가해 앱을 열지 않고 바로 기록할 수 있어요.";
+        if (els.widgetSupportHint) {
+          els.widgetSupportHint.textContent = "폰 바탕화면에 '꼬물꼬물 태동 기록' 홈 화면 위젯을 추가해 앱을 열지 않고 바로 기록할 수 있어요.";
+        }
+        if (els.openQuickWidgetBtn) {
+          els.openQuickWidgetBtn.textContent = "홈 화면에 위젯 추가하기";
+        }
+      } else if (supportsDocumentPip()) {
+        if (els.widgetSupportHint) {
+          els.widgetSupportHint.textContent = "다른 창 위에도 항상 띄워두고 1탭으로 태동을 기록할 수 있어요.";
+        }
+        if (els.openQuickWidgetBtn) {
+          els.openQuickWidgetBtn.textContent = "항상 위에 미니 위젯 띄우기";
+        }
       } else {
-        els.widgetSupportHint.textContent = supportsDocumentPip()
-          ? "이 브라우저는 '항상 위에 위젯 띄우기(Document PiP)'를 지원해요."
-          : "이 브라우저는 독립 미니 팝업 창(?widget=1)으로 위젯을 열어드려요.";
+        if (els.widgetSupportHint) {
+          els.widgetSupportHint.textContent = "별도의 작은 독립 창을 열어두고 1탭으로 태동을 기록할 수 있어요.";
+        }
+        if (els.openQuickWidgetBtn) {
+          els.openQuickWidgetBtn.textContent = "독립 미니 위젯 창 열기";
+        }
       }
     }
     if (els.thresholdStageHint) {
@@ -4569,11 +4583,8 @@
         renderAll();
       });
     }
-    if (els.openPipWidgetBtn) {
-      els.openPipWidgetBtn.addEventListener("click", openQuickWidgetWindow);
-    }
-    if (els.openPopupWidgetBtn) {
-      els.openPopupWidgetBtn.addEventListener("click", openPopupWidgetWindow);
+    if (els.openQuickWidgetBtn) {
+      els.openQuickWidgetBtn.addEventListener("click", openQuickWidgetWindow);
     }
     if (els.alertThresholdChips) {
       els.alertThresholdChips.addEventListener("click", (e) => {

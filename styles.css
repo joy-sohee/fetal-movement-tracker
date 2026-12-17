@@ -1553,10 +1553,6 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .widget-launch-row {
-    grid-template-columns: 1fr;
-  }
-
   .submode-btn {
     padding: 9px 6px;
     font-size: 0.78rem;
@@ -1653,13 +1649,13 @@ button:disabled {
 
 .widget-launch-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: 1fr;
 }
 
 .widget-launch-btn {
-  padding: 10px;
-  font-size: 0.81rem;
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 0.84rem;
 }
 
 .threshold-chips {
