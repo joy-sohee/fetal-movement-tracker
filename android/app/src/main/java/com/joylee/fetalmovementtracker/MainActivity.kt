@@ -10,6 +10,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -17,22 +20,34 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
 import com.joylee.fetalmovementtracker.data.FetalMovementRepository
 import com.joylee.fetalmovementtracker.notification.NotificationHelper
 import com.joylee.fetalmovementtracker.widget.FetalMovementWidgetProvider
 import com.joylee.fetalmovementtracker.worker.FetalMovementWorkScheduler
 import java.io.File
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var adBannerContainer: LinearLayout
+    private lateinit var adView: AdView
     private lateinit var repository: FetalMovementRepository
     private var isWebPageLoaded = false
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -72,10 +87,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = 0xFFFFF9F5.toInt()
         window.navigationBarColor = 0xFFFFF9F5.toInt()
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
 
         repository = FetalMovementRepository.getInstance(this)
         repository.markWatchStartedToday()
@@ -150,8 +168,93 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        setContentView(webView)
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFFF9F5.toInt())
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        rootLayout.addView(
+            webView,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+
+        val dividerView = View(this).apply {
+            setBackgroundColor(0xFFF2E4DC.toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1).coerceAtLeast(1)
+            )
+        }
+
+        adView = AdView(this).apply {
+            setAdSize(AdSize.BANNER)
+            setAdUnitId(getString(R.string.admob_banner_unit_id))
+            adListener = object : AdListener() {
+                override fun onAdLoaded() {
+                    if (!isFinishing && !isDestroyed) {
+                        adBannerContainer.visibility = View.VISIBLE
+                    }
+                }
+
+                override fun onAdFailedToLoad(adError: LoadAdError) {
+                    if (!isFinishing && !isDestroyed) {
+                        adBannerContainer.visibility = View.GONE
+                    }
+                }
+            }
+        }
+
+        adBannerContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(0xFFFFF9F5.toInt())
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            addView(dividerView)
+            addView(
+                adView,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    topMargin = dp(6)
+                    bottomMargin = dp(4)
+                }
+            )
+        }
+
+        rootLayout.addView(adBannerContainer)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        setContentView(rootLayout)
         repository.addChangeListener(repoChangeListener)
+
+        MobileAds.initialize(this) {
+            if (!isFinishing && !isDestroyed) {
+                adView.loadAd(AdRequest.Builder().build())
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -181,6 +284,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        adView.resume()
         repository.markWatchStartedToday()
         FetalMovementWidgetProvider.updateAllWidgets(this)
         notifyWebNativeDataUpdated()
@@ -193,12 +297,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        adView.pause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         repository.removeChangeListener(repoChangeListener)
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
+        adView.destroy()
         webView.destroy()
         super.onDestroy()
+    }
+
+    private fun dp(value: Int): Int {
+        return (value * resources.displayMetrics.density).roundToInt()
     }
 
     private fun notifyWebNativeDataUpdated() {

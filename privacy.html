@@ -32,8 +32,8 @@
     <main>
       <article class="legal-card">
         <div class="legal-hero-meta">
-          <span class="legal-pill">로컬 전용 · 서버 수집 없음</span>
-          <span class="legal-date">시행일자: 2026년 12월 15일 (v1.0)</span>
+          <span class="legal-pill">건강 기록 로컬 전용 · 배너 광고 포함</span>
+          <span class="legal-date">시행일자: 2026년 12월 17일 (v1.1)</span>
         </div>
 
         <h1 class="legal-page-title">개인정보처리방침</h1>
@@ -42,7 +42,7 @@
         </p>
 
         <div class="legal-highlight-box" role="note">
-          <strong>핵심 안내:</strong> 개발자는 별도의 원격 서버로 어떠한 개인정보나 건강(임신·태동) 정보도 수집·전송·저장하지 않습니다. 모든 기록은 <strong>이용자 기기 내부에만 저장</strong>됩니다.
+          <strong>핵심 안내:</strong> 개발자는 별도의 원격 서버로 어떠한 개인정보나 건강(임신·태동) 정보도 수집·전송·저장하지 않으며, 모든 기록은 <strong>이용자 기기 내부에만 저장</strong>됩니다. 다만 Android 앱은 무료 서비스 제공을 위해 화면 하단에 Google AdMob 배너 광고를 표시하며, 광고 제공 과정에서 Google이 기기·광고 관련 정보를 처리할 수 있습니다.
         </div>
 
         <section class="legal-section">
@@ -65,11 +65,23 @@
         </section>
 
         <section class="legal-section">
-          <h2>2. 제3자 제공, 위탁 및 외부 분석·광고 SDK 미사용</h2>
+          <h2>2. 제3자 제공, 위탁 및 광고 SDK(Google AdMob) 안내</h2>
           <ul>
-            <li><strong>제3자 제공 및 처리 위탁 없음:</strong> 개발자는 이용자의 기록 및 개인정보를 보유하지 않으므로 제3자에게 제공하거나 외부에 위탁하지 않습니다.</li>
-            <li><strong>외부 분석·추적·광고 SDK 미사용:</strong> 앱은 Google Analytics, Firebase Analytics, 맞춤형 광고 SDK 등 제3자 추적·분석 도구를 일체 포함하지 않습니다.</li>
-            <li><strong>네트워크 권한 최소화:</strong> Android 앱은 인터넷 권한(<code>INTERNET</code>)을 요구하지 않는 오프라인 중심 구조로 동작합니다.</li>
+            <li><strong>건강·태동 기록의 제3자 제공 및 위탁 없음:</strong> 개발자는 이용자의 태동·임신 기록을 수집하거나 보유하지 않으므로 제3자에게 제공하거나 외부에 위탁하지 않습니다. 또한 Google Analytics, Firebase Analytics 등 별도의 행동 분석·통계 도구를 사용하지 않습니다.</li>
+            <li>
+              <strong>Google AdMob 배너 광고 (Android 앱):</strong> Android 앱은 무료 제공 및 운영 유지를 위해 화면 하단에 <strong>Google AdMob(Google Mobile Ads SDK)</strong> 기반의 작은 배너 광고를 게재하며, 이를 위해 네트워크 권한(<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>)을 사용합니다.
+            </li>
+            <li>
+              <strong>Google AdMob이 처리할 수 있는 정보:</strong> 광고 요청·게재·성과 측정 및 부정 클릭 방지 과정에서 Google LLC(및 광고 파트너)는 <strong>광고 식별자(ADID)</strong>, <strong>IP 주소</strong>(대략적 위치 정보 포함), 기기·OS·네트워크 정보, 앱 및 광고 상호작용 정보(노출·클릭·진단 로그 등)를 수집·처리할 수 있습니다. 이용자가 입력한 태동·임신 기록 데이터는 광고 SDK로 전달되지 않습니다.
+            </li>
+            <li>
+              <strong>Google 개인정보처리방침 안내:</strong> Google의 데이터 처리 방식에 대한 자세한 내용은
+              <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google 개인정보처리방침</a> 및
+              <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">Google의 파트너 사이트·앱 정보 사용 방식</a>에서 확인할 수 있습니다.
+            </li>
+            <li>
+              <strong>광고 개인화(맞춤형 광고) 제한 방법:</strong> 이용자는 Android 기기의 <strong>[설정 &gt; Google &gt; 광고]</strong>(또는 <strong>[개인정보 보호 &gt; 광고]</strong>) 메뉴에서 <strong>광고 ID 재설정</strong>, <strong>광고 ID 삭제</strong> 또는 <strong>맞춤형 광고 선택 해제</strong>를 통해 개인화 광고를 제한할 수 있습니다. (웹 브라우저/PWA 버전에는 광고 SDK가 포함되지 않습니다.)
+            </li>
           </ul>
         </section>
 
@@ -113,7 +125,7 @@
           </p>
           <div class="legal-contact-box">
             <!-- TODO: Google Play Console 스토어 등록 전 아래 이메일을 실제 지원 이메일 주소와 일치시켜 주세요. -->
-            <div><strong>시행일자:</strong> 2026년 12월 15일</div>
+            <div><strong>시행일자:</strong> 2026년 12월 17일</div>
             <div><strong>GitHub 저장소 문의:</strong> <a href="https://github.com/joy-sohee/fetal-movement-tracker/issues" target="_blank" rel="noopener noreferrer">github.com/joy-sohee/fetal-movement-tracker/issues</a></div>
             <div><strong>이메일 문의:</strong> <code>support@example.com</code> <span style="color: var(--text-muted); font-size: 0.8em;">(※ Play Console 지원 이메일과 맞춰 수정 예정)</span></div>
           </div>

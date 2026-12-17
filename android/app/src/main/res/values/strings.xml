@@ -5,4 +5,8 @@
     <string name="widget_description">앱을 열지 않고 홈 화면에서 태동 +1 기록과 마지막 태동 후 경과 시간을 바로 확인할 수 있어요.</string>
     <string name="widget_kick_button_desc">태동 +1 기록하기</string>
     <string name="widget_kick_recorded_toast">태동이 기록되었어요</string>
+
+    <!-- Google AdMob 설정: 출시 시 아래 두 값만 실제 AdMob App ID / 배너 단위 ID로 교체하세요. -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
+    <string name="admob_banner_unit_id" translatable="false">ca-app-pub-3940256099942544/6300978111</string>
 </resources>
