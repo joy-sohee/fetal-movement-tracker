@@ -33,4 +33,5 @@ android/app/src/main/assets/www/
 *.aab
 *.keystore
 *.jks
+*.p12
 

@@ -252,7 +252,18 @@ class MainActivity : AppCompatActivity() {
 
         MobileAds.initialize(this) {
             if (!isFinishing && !isDestroyed) {
-                adView.loadAd(AdRequest.Builder().build())
+                val adRequest = AdRequest.Builder()
+                    .addKeyword("pregnancy")
+                    .addKeyword("maternity")
+                    .addKeyword("fetal movement")
+                    .addKeyword("baby")
+                    .addKeyword("parenting")
+                    .addKeyword("임신")
+                    .addKeyword("태교")
+                    .addKeyword("출산")
+                    .addKeyword("육아")
+                    .build()
+                adView.loadAd(adRequest)
             }
         }
 

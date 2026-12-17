@@ -26,14 +26,32 @@ android {
                 keyPassword = "android"
             }
         }
+        create("release") {
+            val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+            val releaseKeystorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+            val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+
+            if (!releaseKeystorePath.isNullOrBlank()) {
+                val keystoreFile = file(releaseKeystorePath)
+                if (keystoreFile.exists()) {
+                    storeFile = keystoreFile
+                    storePassword = releaseKeystorePassword
+                    keyAlias = releaseKeyAlias
+                    keyPassword = releaseKeyPassword
+                }
+            }
+        }
     }
 
     buildTypes {
-        debug {
+        getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
         }
-        release {
-            isMinifyEnabled = false
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
