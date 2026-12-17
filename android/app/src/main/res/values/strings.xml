@@ -6,7 +6,7 @@
     <string name="widget_kick_button_desc">태동 +1 기록하기</string>
     <string name="widget_kick_recorded_toast">태동이 기록되었어요</string>
 
-    <!-- Google AdMob 설정: 출시 시 아래 두 값만 실제 AdMob App ID / 배너 단위 ID로 교체하세요. -->
-    <string name="admob_app_id" translatable="false">ca-app-pub-3940256099942544~3347511713</string>
-    <string name="admob_banner_unit_id" translatable="false">ca-app-pub-3940256099942544/6300978111</string>
+    <!-- Google AdMob 설정: 실제 AdMob App ID / 배너 단위 ID -->
+    <string name="admob_app_id" translatable="false">ca-app-pub-3630576972373211~4531888205</string>
+    <string name="admob_banner_unit_id" translatable="false">ca-app-pub-3630576972373211/5505049368</string>
 </resources>

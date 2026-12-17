@@ -197,7 +197,13 @@ class MainActivity : AppCompatActivity() {
 
         adView = AdView(this).apply {
             setAdSize(AdSize.BANNER)
-            setAdUnitId(getString(R.string.admob_banner_unit_id))
+            setAdUnitId(
+                if (BuildConfig.DEBUG) {
+                    "ca-app-pub-3940256099942544/6300978111"
+                } else {
+                    getString(R.string.admob_banner_unit_id)
+                }
+            )
             adListener = object : AdListener() {
                 override fun onAdLoaded() {
                     if (!isFinishing && !isDestroyed) {
