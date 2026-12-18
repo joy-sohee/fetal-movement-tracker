@@ -91,8 +91,15 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = 0xFFFFF9F5.toInt()
-        window.navigationBarColor = 0xFFFFF9F5.toInt()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = 0xFFFFF9F5.toInt()
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = 0xFFFFF9F5.toInt()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
@@ -257,6 +264,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         setContentView(rootLayout)
+        ViewCompat.requestApplyInsets(rootLayout)
         applyNativeThemeChrome(repository.getTheme())
         repository.addChangeListener(repoChangeListener)
 
@@ -343,8 +351,12 @@ class MainActivity : AppCompatActivity() {
             "sky" -> 0xFFF5FAFF.toInt() to 0xFFDCE7F4.toInt()
             else -> 0xFFFFF9F5.toInt() to 0xFFF2E4DC.toInt()
         }
-        window.statusBarColor = bgColor
-        window.navigationBarColor = bgColor
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.statusBarColor = bgColor
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = bgColor
+        }
         if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgColor)
         if (::webView.isInitialized) webView.setBackgroundColor(bgColor)
         if (::adBannerContainer.isInitialized) adBannerContainer.setBackgroundColor(bgColor)

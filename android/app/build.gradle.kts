@@ -5,13 +5,13 @@ plugins {
 
 android {
     namespace = "com.joylee.fetalmovementtracker"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
         applicationId = "com.joylee.fetalmovementtracker"
         minSdk = 26
-        targetSdk = 34
+        targetSdk = 36
         versionCode = if (ciRunNumber != null) 100 + ciRunNumber else 100
         versionName = if (ciRunNumber != null) "1.0.$ciRunNumber" else "1.0.0-local"
     }
