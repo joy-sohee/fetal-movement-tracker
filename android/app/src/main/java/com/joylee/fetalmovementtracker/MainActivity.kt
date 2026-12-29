@@ -38,6 +38,7 @@ import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.joylee.fetalmovementtracker.data.FetalMovementRepository
+import com.joylee.fetalmovementtracker.notification.MorningReminderScheduler
 import com.joylee.fetalmovementtracker.notification.NotificationHelper
 import com.joylee.fetalmovementtracker.widget.FetalMovementWidgetProvider
 import com.joylee.fetalmovementtracker.worker.FetalMovementWorkScheduler
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             FetalMovementWorkScheduler.rescheduleThresholdCheck(this)
+            MorningReminderScheduler.syncSchedule(this)
         }
     }
 
@@ -110,6 +112,7 @@ class MainActivity : AppCompatActivity() {
         NotificationHelper.ensureChannel(this)
         FetalMovementWorkScheduler.ensurePeriodicWork(this)
         FetalMovementWorkScheduler.rescheduleThresholdCheck(this)
+        MorningReminderScheduler.syncSchedule(this)
         FetalMovementWidgetProvider.updateAllWidgets(this)
 
         webView = WebView(this).apply {
@@ -315,6 +318,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         adView.resume()
         repository.markWatchStartedToday()
+        MorningReminderScheduler.syncSchedule(this)
         FetalMovementWidgetProvider.updateAllWidgets(this)
         notifyWebNativeDataUpdated()
         if (isWebPageLoaded) {
@@ -427,6 +431,9 @@ class MainActivity : AppCompatActivity() {
         fun syncDataFromWeb(jsonStr: String, mode: String) {
             repository.syncDataFromWeb(jsonStr, mode)
             NotificationHelper.cancelInactivityNotification(applicationContext)
+            if (repository.hasValidKickToday()) {
+                NotificationHelper.cancelMorningReminderNotification(applicationContext)
+            }
             FetalMovementWidgetProvider.updateAllWidgets(applicationContext)
             FetalMovementWorkScheduler.ensurePeriodicWork(applicationContext)
             FetalMovementWorkScheduler.rescheduleThresholdCheck(applicationContext)
@@ -444,6 +451,37 @@ class MainActivity : AppCompatActivity() {
             FetalMovementWidgetProvider.updateAllWidgets(applicationContext)
             FetalMovementWorkScheduler.ensurePeriodicWork(applicationContext)
             FetalMovementWorkScheduler.rescheduleThresholdCheck(applicationContext)
+            MorningReminderScheduler.syncSchedule(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun scheduleMorningReminder(
+            hour: Int,
+            minute: Int,
+            enabled: Boolean,
+            babyName: String,
+            lastKickTimestampMs: Long
+        ) {
+            repository.updateMorningReminderSettings(
+                hour = hour,
+                minute = minute,
+                enabled = enabled,
+                babyName = babyName,
+                lastKickTimestampMs = lastKickTimestampMs
+            )
+            MorningReminderScheduler.syncSchedule(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun sendMorningTestNotification(babyName: String): Boolean {
+            val safeName = babyName.trim().ifBlank {
+                repository.getPrefs().babyNickname.trim().ifBlank { "우리 아기" }
+            }
+            return NotificationHelper.showMorningReminderNotification(
+                applicationContext,
+                safeName,
+                isTest = true
+            )
         }
 
         @JavascriptInterface

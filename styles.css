@@ -4065,3 +4065,101 @@ body.widget-mode {
 .contraction-pattern-actions > * {
   flex: 1;
 }
+
+/* 아침 기상 태동 리마인드 배너 */
+.morning-banner {
+  background: linear-gradient(135deg, #FFFDF5 0%, #FFF5E6 100%);
+  border: 1px solid #F3DFB4;
+  border-radius: var(--radius-lg);
+  padding: 15px 16px;
+  box-shadow: 0 8px 22px rgba(201, 152, 62, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: fadeSlideIn 0.22s ease-out;
+}
+
+.morning-banner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.morning-banner-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.morning-banner-icon {
+  font-size: 1.05rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.morning-banner-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: #6B4E1B;
+}
+
+.morning-time-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(217, 162, 56, 0.15);
+  color: #7D5817;
+  font-size: 0.72rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.morning-banner-text {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #5E4A28;
+  line-height: 1.58;
+  word-break: keep-all;
+}
+
+.morning-banner-actions {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.btn-morning-primary,
+.btn-morning-dismiss {
+  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-morning-primary {
+  border: none;
+  background: var(--sage);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px var(--sage-shadow);
+}
+
+.btn-morning-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-morning-dismiss {
+  border: 1px solid #E8D2A4;
+  background: rgba(255, 255, 255, 0.88);
+  color: #755926;
+}
+
+.btn-morning-dismiss:active {
+  transform: scale(0.98);
+}
+
+.morning-reminder-actions {
+  margin-top: 2px;
+}

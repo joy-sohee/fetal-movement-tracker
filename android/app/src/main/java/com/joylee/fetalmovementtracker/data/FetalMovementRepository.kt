@@ -155,6 +155,9 @@ data class SessionRecord(
 data class NativePrefs(
     val alertThresholdHours: Int = 4,
     val nativeNotifyEnabled: Boolean = true,
+    val morningReminderEnabled: Boolean = true,
+    val morningReminderHour: Int = 7,
+    val morningReminderMinute: Int = 30,
     val edd: String = "",
     val babyNickname: String = "",
     val sleepEnabled: Boolean = true,
@@ -162,9 +165,24 @@ data class NativePrefs(
     val sleepEnd: String = "07:30",
     val theme: String = FetalMovementRepository.DEFAULT_THEME
 ) {
+    fun getMorningReminderHourMinute(): Pair<Int, Int> {
+        val parts = sleepEnd.split(":")
+        if (parts.size == 2) {
+            val h = parts[0].toIntOrNull()
+            val m = parts[1].toIntOrNull()
+            if (h != null && m != null && h in 0..23 && m in 0..59) {
+                return h to m
+            }
+        }
+        return morningReminderHour.coerceIn(0, 23) to morningReminderMinute.coerceIn(0, 59)
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("alertThresholdHours", alertThresholdHours)
         put("nativeNotifyEnabled", nativeNotifyEnabled)
+        put("morningReminderEnabled", morningReminderEnabled)
+        put("morningReminderHour", morningReminderHour.coerceIn(0, 23))
+        put("morningReminderMinute", morningReminderMinute.coerceIn(0, 59))
         put("edd", edd)
         put("babyNickname", babyNickname)
         put("sleepEnabled", sleepEnabled)
@@ -256,6 +274,59 @@ class FetalMovementRepository private constructor(context: Context) {
         }
     }
 
+    fun getLastMorningNotifiedDateKey(): String? =
+        prefs.getString(KEY_LAST_MORNING_NOTIFIED_DATE, null)
+
+    fun setLastMorningNotifiedDateKey(dateKey: String) {
+        synchronized(lock) {
+            prefs.edit().putString(KEY_LAST_MORNING_NOTIFIED_DATE, dateKey).commit()
+        }
+    }
+
+    fun getLastSyncedKickTimestampMs(): Long =
+        prefs.getLong(KEY_LAST_SYNCED_KICK_MS, 0L)
+
+    fun hasValidKickToday(nowMs: Long = System.currentTimeMillis()): Boolean {
+        synchronized(lock) {
+            val todayKey = TimeUtils.formatLocalDateKey(nowMs)
+            val (kicks, _) = readDataLocked()
+            val hasInRepo = kicks.any { it.type != "hiccup" && it.dateKey == todayKey }
+            if (hasInRepo) return true
+
+            val syncedLastMs = prefs.getLong(KEY_LAST_SYNCED_KICK_MS, 0L)
+            return syncedLastMs > 0L && TimeUtils.formatLocalDateKey(syncedLastMs) == todayKey
+        }
+    }
+
+    fun updateMorningReminderSettings(
+        hour: Int,
+        minute: Int,
+        enabled: Boolean,
+        babyName: String,
+        lastKickTimestampMs: Long
+    ) {
+        synchronized(lock) {
+            val safeHour = hour.coerceIn(0, 23)
+            val safeMinute = minute.coerceIn(0, 59)
+            val formattedWake = "${safeHour.toString().padStart(2, '0')}:${safeMinute.toString().padStart(2, '0')}"
+            val current = readPrefsLocked()
+            val cleanedNickname = babyName.trim().let {
+                if (it == "우리 아기") current.babyNickname else it.take(20)
+            }
+            val updated = current.copy(
+                morningReminderEnabled = enabled,
+                morningReminderHour = safeHour,
+                morningReminderMinute = safeMinute,
+                sleepEnd = formattedWake,
+                babyNickname = cleanedNickname
+            )
+            prefs.edit()
+                .putString(KEY_PREFS_JSON, updated.toJson().toString())
+                .putLong(KEY_LAST_SYNCED_KICK_MS, max(0L, lastKickTimestampMs))
+                .commit()
+        }
+    }
+
     fun getPrefs(): NativePrefs {
         synchronized(lock) {
             return readPrefsLocked()
@@ -294,6 +365,7 @@ class FetalMovementRepository private constructor(context: Context) {
             val updatedPending = (pending + record).distinctBy { it.id }
 
             saveDataLocked(updatedKicks, sessions, updatedPending)
+            prefs.edit().putLong(KEY_LAST_SYNCED_KICK_MS, nowMs).commit()
         }
         notifyListeners()
         return record
@@ -350,6 +422,11 @@ class FetalMovementRepository private constructor(context: Context) {
             }
 
             saveDataLocked(mergedKicks, mergedSessions, remainingPending)
+            val latestValidMs = mergedKicks
+                .filter { it.type != "hiccup" }
+                .mapNotNull { TimeUtils.parseIsoMillis(it.timestamp) }
+                .maxOrNull() ?: 0L
+            prefs.edit().putLong(KEY_LAST_SYNCED_KICK_MS, latestValidMs).commit()
         }
     }
 
@@ -369,11 +446,29 @@ class FetalMovementRepository private constructor(context: Context) {
             } else {
                 current.nativeNotifyEnabled
             }
+            val morningEnabled = if (obj.has("morningReminderEnabled")) {
+                obj.optBoolean("morningReminderEnabled", current.morningReminderEnabled)
+            } else {
+                current.morningReminderEnabled
+            }
             val edd = if (obj.has("edd")) obj.optString("edd", "") else current.edd
             val babyNickname = if (obj.has("babyNickname")) obj.optString("babyNickname", "").take(20) else current.babyNickname
             val sleepEnabled = if (obj.has("sleepEnabled")) obj.optBoolean("sleepEnabled", current.sleepEnabled) else current.sleepEnabled
             val sleepStart = if (obj.has("sleepStart")) obj.optString("sleepStart", "23:00").ifBlank { "23:00" } else current.sleepStart
             val sleepEnd = if (obj.has("sleepEnd")) obj.optString("sleepEnd", "07:30").ifBlank { "07:30" } else current.sleepEnd
+            val wakeParts = sleepEnd.split(":")
+            val parsedWakeHour = wakeParts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 }
+            val parsedWakeMinute = wakeParts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 }
+            val morningHour = if (obj.has("wakeHour")) {
+                obj.optInt("wakeHour", current.morningReminderHour).coerceIn(0, 23)
+            } else {
+                parsedWakeHour ?: current.morningReminderHour
+            }
+            val morningMinute = if (obj.has("wakeMinute")) {
+                obj.optInt("wakeMinute", current.morningReminderMinute).coerceIn(0, 59)
+            } else {
+                parsedWakeMinute ?: current.morningReminderMinute
+            }
             val theme = if (obj.has("theme") && !obj.isNull("theme")) {
                 val rawTheme = obj.optString("theme", "").trim().lowercase()
                 if (rawTheme in SUPPORTED_THEMES) rawTheme else current.theme
@@ -384,6 +479,9 @@ class FetalMovementRepository private constructor(context: Context) {
             val updated = NativePrefs(
                 alertThresholdHours = threshold,
                 nativeNotifyEnabled = notifyEnabled,
+                morningReminderEnabled = morningEnabled,
+                morningReminderHour = morningHour,
+                morningReminderMinute = morningMinute,
                 edd = edd,
                 babyNickname = babyNickname,
                 sleepEnabled = sleepEnabled,
@@ -391,7 +489,11 @@ class FetalMovementRepository private constructor(context: Context) {
                 sleepEnd = sleepEnd,
                 theme = normalizeTheme(theme)
             )
-            prefs.edit().putString(KEY_PREFS_JSON, updated.toJson().toString()).commit()
+            val editor = prefs.edit().putString(KEY_PREFS_JSON, updated.toJson().toString())
+            if (obj.has("lastKickTimestampMs")) {
+                editor.putLong(KEY_LAST_SYNCED_KICK_MS, max(0L, obj.optLong("lastKickTimestampMs", 0L)))
+            }
+            editor.commit()
         }
     }
 
@@ -628,15 +730,24 @@ class FetalMovementRepository private constructor(context: Context) {
                 if (it in listOf(0, 1, 2, 3, 4)) it else 4
             }
             val notifyEnabled = obj.optBoolean("nativeNotifyEnabled", true)
+            val morningEnabled = obj.optBoolean("morningReminderEnabled", true)
             val edd = obj.optString("edd", "")
             val babyNickname = obj.optString("babyNickname", "").take(20)
             val sleepEnabled = obj.optBoolean("sleepEnabled", true)
             val sleepStart = obj.optString("sleepStart", "23:00").ifBlank { "23:00" }
             val sleepEnd = obj.optString("sleepEnd", "07:30").ifBlank { "07:30" }
+            val wakeParts = sleepEnd.split(":")
+            val defaultHour = wakeParts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 0..23 } ?: 7
+            val defaultMinute = wakeParts.getOrNull(1)?.toIntOrNull()?.takeIf { it in 0..59 } ?: 30
+            val morningHour = obj.optInt("morningReminderHour", defaultHour).coerceIn(0, 23)
+            val morningMinute = obj.optInt("morningReminderMinute", defaultMinute).coerceIn(0, 59)
             val theme = normalizeTheme(obj.optString("theme", DEFAULT_THEME))
             NativePrefs(
                 alertThresholdHours = threshold,
                 nativeNotifyEnabled = notifyEnabled,
+                morningReminderEnabled = morningEnabled,
+                morningReminderHour = morningHour,
+                morningReminderMinute = morningMinute,
                 edd = edd,
                 babyNickname = babyNickname,
                 sleepEnabled = sleepEnabled,
@@ -704,6 +815,8 @@ class FetalMovementRepository private constructor(context: Context) {
         private const val KEY_PREFS_JSON = "prefs_json"
         private const val KEY_HAS_NATIVE_DATA = "has_native_data"
         private const val KEY_LAST_NOTIFIED_CYCLE = "last_notified_cycle_key"
+        private const val KEY_LAST_MORNING_NOTIFIED_DATE = "last_morning_notified_date_key"
+        private const val KEY_LAST_SYNCED_KICK_MS = "last_synced_kick_ms"
         private const val KEY_WATCH_STARTED_MS = "watch_started_ms"
         private const val KEY_WATCH_DATE = "watch_date_key"
         private const val KEY_ASKED_NOTIFICATION_PERM = "asked_notification_perm"

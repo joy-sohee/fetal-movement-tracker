@@ -94,6 +94,22 @@
         </div>
       </section>
 
+      <!-- 아침 기상 태동 리마인드 배너 (기상 시각 이후 오늘 미기록 시 부드럽게 안내) -->
+      <section class="morning-banner hidden" id="morningCheckBanner" role="status" aria-live="polite">
+        <div class="morning-banner-header">
+          <div class="morning-banner-title-wrap">
+            <span class="morning-banner-icon" aria-hidden="true">☀️</span>
+            <strong class="morning-banner-title" id="morningBannerTitle">좋은 아침이에요!</strong>
+          </div>
+          <span class="morning-time-badge" id="morningBannerTimeBadge">오전 7:30</span>
+        </div>
+        <p class="morning-banner-text" id="morningBannerMessage">우리 아기의 아침 첫 움직임은 느끼셨나요? 기상 후 가볍게 태동을 확인해 보세요.</p>
+        <div class="morning-banner-actions">
+          <button type="button" class="btn-morning-primary" id="morningRecordNowBtn">태동 기록하기</button>
+          <button type="button" class="btn-morning-dismiss" id="morningDismissBtn">오늘 닫기</button>
+        </div>
+      </section>
+
       <!-- 탭 1: 오늘 기록 (원터치) -->
       <section id="tab-record" class="tab-panel active" aria-labelledby="nav-record">
         <div class="record-primary-col">
@@ -658,6 +674,23 @@
                   <label for="prefSleepEnd">기상 시각</label>
                   <input type="time" id="prefSleepEnd" class="profile-input" value="07:30" />
                 </div>
+              </div>
+            </div>
+
+            <div class="setting-block" id="morningReminderSettingBlock">
+              <div class="setting-item-inline">
+                <div class="setting-info">
+                  <strong class="setting-title">아침 기상 태동 리마인드 알림</strong>
+                  <span class="setting-desc" id="morningReminderTimeDesc">기상 시각(오전 7:30)에 오늘 첫 태동 기록이 없으면 다정하게 알려드려요</span>
+                </div>
+                <label class="switch-control" aria-label="아침 기상 태동 리마인드 알림 사용">
+                  <input type="checkbox" id="prefMorningReminderEnabled" checked />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <div class="notify-actions-row morning-reminder-actions">
+                <button type="button" class="btn-outline btn-compact" id="testMorningNotificationBtn">테스트 알림 받아보기</button>
+                <span class="notify-hint" id="morningReminderStatusHint">수면 시간의 기상 시각과 자동 연동돼요</span>
               </div>
             </div>
 

@@ -8,6 +8,8 @@
     PREFS: "fetalMovementTracker_v1_prefs",
     PROFILE: "fetalMovementTracker_v1_profile",
     ALERT_NOTIFIED: "fetalMovementTracker_v1_alertNotified",
+    MORNING_NOTIFIED: "fetalMovementTracker_v1_morningNotified",
+    MORNING_DISMISSED: "fetalMovementTracker_v1_morningDismissed",
   };
 
   const CHANNEL_NAME = "fetalMovementTracker_sync_v1";
@@ -60,6 +62,7 @@
       alertThresholdHours: 4,
       burstDebounceSec: 2,
       browserNotifyEnabled: false,
+      morningReminderEnabled: true,
       hiccupTipSeen: false,
       theme: "coral",
     },
@@ -126,6 +129,14 @@
     els.alertBannerMessage = document.getElementById("alertBannerMessage");
     els.alertRecordNowBtn = document.getElementById("alertRecordNowBtn");
     els.alertStartSessionBtn = document.getElementById("alertStartSessionBtn");
+
+    // 아침 기상 태동 리마인드 배너
+    els.morningCheckBanner = document.getElementById("morningCheckBanner");
+    els.morningBannerTitle = document.getElementById("morningBannerTitle");
+    els.morningBannerTimeBadge = document.getElementById("morningBannerTimeBadge");
+    els.morningBannerMessage = document.getElementById("morningBannerMessage");
+    els.morningRecordNowBtn = document.getElementById("morningRecordNowBtn");
+    els.morningDismissBtn = document.getElementById("morningDismissBtn");
 
     // 주수별 맞춤 안내 배너
     els.stageGuidanceBanner = document.getElementById("stageGuidanceBanner");
@@ -253,6 +264,10 @@
     els.sleepTimeInputsWrap = document.getElementById("sleepTimeInputsWrap");
     els.prefSleepStart = document.getElementById("prefSleepStart");
     els.prefSleepEnd = document.getElementById("prefSleepEnd");
+    els.prefMorningReminderEnabled = document.getElementById("prefMorningReminderEnabled");
+    els.morningReminderTimeDesc = document.getElementById("morningReminderTimeDesc");
+    els.testMorningNotificationBtn = document.getElementById("testMorningNotificationBtn");
+    els.morningReminderStatusHint = document.getElementById("morningReminderStatusHint");
     els.saveProfileBtn = document.getElementById("saveProfileBtn");
     els.profileCallHospitalLink = document.getElementById("profileCallHospitalLink");
 
@@ -444,6 +459,50 @@
   function getBabyDisplayName() {
     const raw = (state.userProfile.babyNickname || "").trim();
     return raw || "아기";
+  }
+
+  function getMorningBabyName() {
+    const raw = (state.userProfile.babyNickname || "").trim();
+    return raw || "우리 아기";
+  }
+
+  function formatBabyPossessive(rawName) {
+    const name = String(rawName || "").trim() || "우리 아기";
+    const lastChar = name.charCodeAt(name.length - 1);
+    if (lastChar >= 0xAC00 && lastChar <= 0xD7A3 && (lastChar - 0xAC00) % 28 > 0) {
+      return `${name}이의`;
+    }
+    return `${name}의`;
+  }
+
+  function getMorningReminderBody() {
+    return `${formatBabyPossessive(getMorningBabyName())} 아침 첫 움직임은 느끼셨나요? 기상 후 가볍게 태동을 확인해 보세요.`;
+  }
+
+  function getWakeTimeParts(hhmm = state.userProfile.sleepWindow?.end) {
+    const totalMins = parseTimeMinutes(hhmm || "07:30", 7 * 60 + 30);
+    const hour = Math.floor(totalMins / 60);
+    const minute = totalMins % 60;
+    const formatted = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+    return { hour, minute, totalMins, hhmm: formatted };
+  }
+
+  function formatClockKoreanFromParts(hour, minute) {
+    const period = hour < 12 ? "오전" : "오후";
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    return `${period} ${h12}:${String(minute).padStart(2, "0")}`;
+  }
+
+  function getLatestValidKickTimestampMs() {
+    let latest = 0;
+    state.kicks.forEach((k) => {
+      if (!isValidMovement(k)) return;
+      const ms = new Date(k.timestamp).getTime();
+      if (!Number.isNaN(ms) && ms > latest) {
+        latest = ms;
+      }
+    });
+    return Math.floor(latest);
   }
 
   function getBabySubjectParticle(name) {
@@ -649,24 +708,46 @@
     }
   }
 
+  function syncMorningReminderToAndroidBridge() {
+    const bridge = getAndroidBridge();
+    if (!bridge || typeof bridge.scheduleMorningReminder !== "function") return;
+    try {
+      const wake = getWakeTimeParts();
+      const enabled = Boolean(state.prefs.morningReminderEnabled);
+      const babyName = getMorningBabyName();
+      const lastKickMs = getLatestValidKickTimestampMs();
+      bridge.scheduleMorningReminder(wake.hour, wake.minute, enabled, babyName, lastKickMs);
+    } catch (err) {
+      console.warn("AndroidBridge 아침 리마인드 동기화 오류:", err);
+    }
+  }
+
   function syncPrefsToAndroidBridge() {
     const bridge = getAndroidBridge();
-    if (!bridge || typeof bridge.syncPrefsFromWeb !== "function") return;
-    try {
-      const payload = JSON.stringify({
-        alertThresholdHours: Number(state.prefs.alertThresholdHours),
-        nativeNotifyEnabled: Boolean(state.prefs.browserNotifyEnabled),
-        edd: state.userProfile.edd || "",
-        babyNickname: state.userProfile.babyNickname || "",
-        sleepEnabled: Boolean(state.userProfile.sleepWindow.enabled),
-        sleepStart: state.userProfile.sleepWindow.start || "23:00",
-        sleepEnd: state.userProfile.sleepWindow.end || "07:30",
-        theme: normalizeTheme(state.prefs.theme),
-      });
-      bridge.syncPrefsFromWeb(payload);
-    } catch (err) {
-      console.warn("AndroidBridge 설정 동기화 오류:", err);
+    if (!bridge) return;
+    const wake = getWakeTimeParts();
+    if (typeof bridge.syncPrefsFromWeb === "function") {
+      try {
+        const payload = JSON.stringify({
+          alertThresholdHours: Number(state.prefs.alertThresholdHours),
+          nativeNotifyEnabled: Boolean(state.prefs.browserNotifyEnabled),
+          morningReminderEnabled: Boolean(state.prefs.morningReminderEnabled),
+          wakeHour: wake.hour,
+          wakeMinute: wake.minute,
+          lastKickTimestampMs: getLatestValidKickTimestampMs(),
+          edd: state.userProfile.edd || "",
+          babyNickname: state.userProfile.babyNickname || "",
+          sleepEnabled: Boolean(state.userProfile.sleepWindow.enabled),
+          sleepStart: state.userProfile.sleepWindow.start || "23:00",
+          sleepEnd: wake.hhmm,
+          theme: normalizeTheme(state.prefs.theme),
+        });
+        bridge.syncPrefsFromWeb(payload);
+      } catch (err) {
+        console.warn("AndroidBridge 설정 동기화 오류:", err);
+      }
     }
+    syncMorningReminderToAndroidBridge();
   }
 
   function pullFromAndroidBridge({ isInit = false, showToastOnNew = false } = {}) {
@@ -734,6 +815,9 @@
           }
           if (typeof nativeState.prefs.nativeNotifyEnabled === "boolean") {
             state.prefs.browserNotifyEnabled = nativeState.prefs.nativeNotifyEnabled;
+          }
+          if (typeof nativeState.prefs.morningReminderEnabled === "boolean") {
+            state.prefs.morningReminderEnabled = nativeState.prefs.morningReminderEnabled;
           }
           if (typeof nativeState.prefs.theme === "string" && THEMES[nativeState.prefs.theme]) {
             state.prefs.theme = nativeState.prefs.theme;
@@ -953,6 +1037,9 @@
         if (typeof parsed.browserNotifyEnabled === "boolean") {
           state.prefs.browserNotifyEnabled = parsed.browserNotifyEnabled;
         }
+        if (typeof parsed.morningReminderEnabled === "boolean") {
+          state.prefs.morningReminderEnabled = parsed.morningReminderEnabled;
+        }
         if (typeof parsed.hiccupTipSeen === "boolean") {
           state.prefs.hiccupTipSeen = parsed.hiccupTipSeen;
         }
@@ -1023,6 +1110,7 @@
       broadcastSync("data");
       if (!skipAndroidSync) {
         syncDataToAndroidBridge({ mode: syncMode, ackedIds: [] });
+        syncMorningReminderToAndroidBridge();
       }
     } catch (err) {
       console.error("기록 데이터 저장 오류:", err);
@@ -3240,6 +3328,73 @@
     els.inactivityAlertBanner.classList.remove("hidden");
   }
 
+  function shouldShowMorningReminderNow(status) {
+    if (!state.prefs.morningReminderEnabled) return false;
+    if (!status || status.hasTodayKick || status.inSleepWindow) return false;
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const wake = getWakeTimeParts();
+    return nowMins >= wake.totalMins;
+  }
+
+  function renderMorningBanner(status) {
+    if (!els.morningCheckBanner) return;
+    const todayKey = getLocalDateKey();
+    let dismissedToday = false;
+    try {
+      dismissedToday = localStorage.getItem(STORAGE_KEYS.MORNING_DISMISSED) === todayKey;
+    } catch (_) {
+      dismissedToday = false;
+    }
+
+    const inactivityVisible = Boolean(
+      els.inactivityAlertBanner && !els.inactivityAlertBanner.classList.contains("hidden")
+    );
+    const shouldShow =
+      !isWidgetMode &&
+      state.activeTab === "tab-record" &&
+      !inactivityVisible &&
+      !dismissedToday &&
+      shouldShowMorningReminderNow(status);
+
+    if (!shouldShow) {
+      els.morningCheckBanner.classList.add("hidden");
+      return;
+    }
+
+    const wake = getWakeTimeParts();
+    if (els.morningBannerTitle) {
+      els.morningBannerTitle.textContent = "좋은 아침이에요!";
+    }
+    if (els.morningBannerTimeBadge) {
+      els.morningBannerTimeBadge.textContent = formatClockKoreanFromParts(wake.hour, wake.minute);
+    }
+    if (els.morningBannerMessage) {
+      els.morningBannerMessage.textContent = getMorningReminderBody();
+    }
+    els.morningCheckBanner.classList.remove("hidden");
+  }
+
+  function checkAndSendMorningNotification(status) {
+    if (isWidgetMode || getAndroidBridge()) return;
+    if (!shouldShowMorningReminderNow(status)) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+    const todayKey = getLocalDateKey();
+    try {
+      if (localStorage.getItem(STORAGE_KEYS.MORNING_NOTIFIED) === todayKey) return;
+      localStorage.setItem(STORAGE_KEYS.MORNING_NOTIFIED, todayKey);
+      dispatchBrowserNotification("좋은 아침이에요! ☀️", {
+        body: getMorningReminderBody(),
+        tag: "fetal-movement-morning",
+      }).catch((err) => {
+        console.error("아침 리마인드 브라우저 알림 오류:", err);
+      });
+    } catch (err) {
+      console.error("아침 리마인드 브라우저 알림 오류:", err);
+    }
+  }
+
   function renderFloatingWidget(status) {
     if (!els.floatingQuickWidget || !els.appShell) return;
     const enabled = !isWidgetMode && state.prefs.floatingWidgetEnabled && state.activeTab !== "tab-record";
@@ -3366,6 +3521,39 @@
     }
   }
 
+  function renderMorningReminderSettingsUI(previewWakeValue) {
+    if (!els.prefMorningReminderEnabled && !els.morningReminderTimeDesc) return;
+    const enabled = Boolean(state.prefs.morningReminderEnabled);
+    const wake = getWakeTimeParts(previewWakeValue || state.userProfile.sleepWindow.end);
+    const wakeText = formatClockKoreanFromParts(wake.hour, wake.minute);
+
+    if (els.prefMorningReminderEnabled) {
+      els.prefMorningReminderEnabled.checked = enabled;
+    }
+    if (els.morningReminderTimeDesc) {
+      els.morningReminderTimeDesc.textContent = enabled
+        ? `매일 기상 시각(${wakeText})에 오늘 첫 태동 기록이 없으면 다정하게 알려드려요`
+        : `꺼짐 · 켜면 기상 시각(${wakeText})에 첫 태동 확인 알림을 보내드려요`;
+    }
+    if (els.morningReminderStatusHint) {
+      const bridge = getAndroidBridge();
+      if (!enabled) {
+        els.morningReminderStatusHint.textContent = "수면 시간의 기상 시각과 연동 · 현재 꺼져 있어요";
+      } else if (bridge) {
+        const permitted = typeof bridge.areNotificationsEnabled === "function"
+          ? Boolean(bridge.areNotificationsEnabled())
+          : false;
+        els.morningReminderStatusHint.textContent = permitted
+          ? `매일 ${wakeText} 로컬 알림 예약 · 오늘 기록이 있으면 자동 생략돼요`
+          : "알림 권한이 꺼져 있어 인앱 배너로 먼저 안내해 드려요";
+      } else if ("Notification" in window && Notification.permission === "granted") {
+        els.morningReminderStatusHint.textContent = `기상 시각(${wakeText}) 이후 첫 실행 시 알림·인앱 배너로 안내해 드려요`;
+      } else {
+        els.morningReminderStatusHint.textContent = `기상 시각(${wakeText}) 이후 앱 실행 시 따뜻한 인앱 배너로 안내해 드려요`;
+      }
+    }
+  }
+
   function renderProfileSettingsUI() {
     if (!els.prefEddInput) return;
     const p = state.userProfile;
@@ -3379,6 +3567,7 @@
       els.sleepTimeInputsWrap.classList.toggle("hidden", !p.sleepWindow.enabled);
     }
 
+    renderMorningReminderSettingsUI(p.sleepWindow.end);
     updateWeekPreview(p.edd, els.calculatedWeekPreview, els.profileWeekBadge);
 
     const telHref = sanitizeTelHref(p.hospitalPhone);
@@ -3519,6 +3708,7 @@
     els.todayDateLabel.textContent = formatKoreanDateHeader(new Date());
     renderHeaderUI(status);
     renderInactivityBanner(status);
+    renderMorningBanner(status);
     renderFloatingWidget(status);
 
     if (status.hasTodayKick) {
@@ -3540,6 +3730,7 @@
     }
 
     checkAndSendInactivityNotification(status);
+    checkAndSendMorningNotification(status);
   }
 
   function renderStatsTab(status = getInactivityStatus()) {
@@ -3572,6 +3763,7 @@
     els.todayDateLabel.textContent = formatKoreanDateHeader(new Date());
     renderHeaderUI(status);
     renderInactivityBanner(status);
+    renderMorningBanner(status);
     renderRecordTab(status);
     renderSessionUI();
     renderContractionUI();
@@ -3583,6 +3775,7 @@
     }
 
     checkAndSendInactivityNotification(status);
+    checkAndSendMorningNotification(status);
   }
 
   // 모달 컨트롤 (확인, 온보딩, 2시간 경과)
@@ -4171,6 +4364,104 @@
     }
   }
 
+  async function handleMorningReminderToggle() {
+    const enabled = Boolean(els.prefMorningReminderEnabled && els.prefMorningReminderEnabled.checked);
+    state.prefs.morningReminderEnabled = enabled;
+    savePrefs();
+
+    const wake = getWakeTimeParts();
+    const wakeText = formatClockKoreanFromParts(wake.hour, wake.minute);
+    const bridge = getAndroidBridge();
+
+    if (!enabled) {
+      renderMorningReminderSettingsUI();
+      renderMorningBanner(getInactivityStatus());
+      showToast("아침 기상 태동 리마인드 알림을 껐어요.");
+      return;
+    }
+
+    if (bridge) {
+      const permitted = typeof bridge.areNotificationsEnabled === "function"
+        ? Boolean(bridge.areNotificationsEnabled())
+        : false;
+      if (!permitted && typeof bridge.requestNotificationPermission === "function") {
+        bridge.requestNotificationPermission();
+        renderMorningReminderSettingsUI();
+        renderMorningBanner(getInactivityStatus());
+        showToast("알림 권한을 허용해 주시면 아침 기상 리마인드를 보내드릴게요.");
+      } else {
+        renderMorningReminderSettingsUI();
+        renderMorningBanner(getInactivityStatus());
+        showToast(`매일 ${wakeText} 아침 기상 리마인드를 켰어요.`);
+      }
+      return;
+    }
+
+    if ("Notification" in window && Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch (_) {}
+      updateNotificationSettingsUI();
+    }
+
+    renderMorningReminderSettingsUI();
+    renderMorningBanner(getInactivityStatus());
+    showToast(`기상 시각(${wakeText}) 아침 태동 리마인드를 켰어요.`);
+  }
+
+  async function handleTestMorningNotification() {
+    const babyName = getMorningBabyName();
+    const title = "좋은 아침이에요! ☀️";
+    const body = getMorningReminderBody();
+    const bridge = getAndroidBridge();
+
+    if (bridge) {
+      const permitted = typeof bridge.areNotificationsEnabled === "function"
+        ? Boolean(bridge.areNotificationsEnabled())
+        : false;
+      if (!permitted) {
+        if (typeof bridge.requestNotificationPermission === "function") {
+          bridge.requestNotificationPermission();
+        }
+        showToast("안드로이드 설정에서 알림 권한을 먼저 허용해 주세요.");
+        return;
+      }
+      if (typeof bridge.sendMorningTestNotification === "function" && bridge.sendMorningTestNotification(babyName)) {
+        showToast("아침 리마인드 테스트 알림을 보냈어요.");
+      } else {
+        showToast("테스트 알림을 보내지 못했어요.");
+      }
+      return;
+    }
+
+    if ("Notification" in window) {
+      let perm = Notification.permission;
+      if (perm === "default") {
+        try {
+          perm = await Notification.requestPermission();
+        } catch (_) {
+          perm = Notification.permission;
+        }
+        updateNotificationSettingsUI();
+        renderMorningReminderSettingsUI();
+      }
+      if (perm === "granted") {
+        try {
+          await dispatchBrowserNotification(title, {
+            body,
+            tag: "fetal-movement-morning-test",
+          });
+          showToast("아침 리마인드 테스트 알림을 보냈어요.");
+          return;
+        } catch (err) {
+          console.warn("아침 리마인드 웹 테스트 알림 오류:", err);
+        }
+      }
+    }
+
+    showToast(`${title} ${body}`, { duration: 4500 });
+  }
+
   // 탭 전환
   function switchTab(tabId) {
     state.activeTab = tabId;
@@ -4181,6 +4472,7 @@
       btn.classList.toggle("active", btn.dataset.tab === tabId);
     });
     renderHeaderPill();
+    renderMorningBanner(getInactivityStatus());
     renderFloatingWidget(getInactivityStatus());
     if (tabId === "tab-stats") {
       renderStatsTab();
@@ -4352,6 +4644,30 @@
         }
       });
     }
+    if (els.prefSleepEnd) {
+      els.prefSleepEnd.addEventListener("input", () => {
+        renderMorningReminderSettingsUI(els.prefSleepEnd.value);
+      });
+      els.prefSleepEnd.addEventListener("change", () => {
+        const wake = getWakeTimeParts(els.prefSleepEnd.value || "07:30");
+        state.userProfile.sleepWindow = {
+          ...state.userProfile.sleepWindow,
+          end: wake.hhmm,
+        };
+        saveUserProfile();
+        renderMorningReminderSettingsUI(wake.hhmm);
+        renderMorningBanner(getInactivityStatus());
+        if (state.prefs.morningReminderEnabled) {
+          showToast(`기상 시각(${formatClockKoreanFromParts(wake.hour, wake.minute)})으로 아침 리마인드를 연동했어요.`);
+        }
+      });
+    }
+    if (els.prefMorningReminderEnabled) {
+      els.prefMorningReminderEnabled.addEventListener("change", handleMorningReminderToggle);
+    }
+    if (els.testMorningNotificationBtn) {
+      els.testMorningNotificationBtn.addEventListener("click", handleTestMorningNotification);
+    }
     if (els.saveProfileBtn) {
       els.saveProfileBtn.addEventListener("click", () => {
         state.userProfile.edd = els.prefEddInput.value || "";
@@ -4516,6 +4832,20 @@
       els.alertRecordNowBtn.addEventListener("click", () => {
         handleWidgetQuickKick({ showFeedback: false });
         showToast("태동을 바로 기록했어요.");
+      });
+    }
+    if (els.morningRecordNowBtn) {
+      els.morningRecordNowBtn.addEventListener("click", () => {
+        handleWidgetQuickKick({ showFeedback: false });
+        showToast("좋은 아침이에요! 오늘 첫 태동을 기록했어요.");
+      });
+    }
+    if (els.morningDismissBtn) {
+      els.morningDismissBtn.addEventListener("click", () => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.MORNING_DISMISSED, getLocalDateKey());
+        } catch (_) {}
+        if (els.morningCheckBanner) els.morningCheckBanner.classList.add("hidden");
       });
     }
     if (els.alertStartSessionBtn) {
@@ -4851,6 +5181,7 @@
         },
         onNotificationPermissionChanged() {
           updateNotificationSettingsUI();
+          renderMorningReminderSettingsUI();
         },
         handleBackPress() {
           if (els.editKickModal && !els.editKickModal.classList.contains("hidden")) {

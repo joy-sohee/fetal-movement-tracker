@@ -19,22 +19,51 @@ import com.joylee.fetalmovementtracker.widget.FetalMovementWidgetProvider
 object NotificationHelper {
 
     const val CHANNEL_ID = "fetal_inactivity_alerts"
+    const val CHANNEL_ID_MORNING = "fetal_morning_reminders"
     private const val NOTIFICATION_ID_INACTIVITY = 1001
     private const val NOTIFICATION_ID_TEST = 1002
+    private const val NOTIFICATION_ID_MORNING = 1003
+    private const val NOTIFICATION_ID_MORNING_TEST = 1004
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "태동 미기록 확인 알림",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "설정한 기준 시간 동안 태동 기록이 없을 때 확인 알림을 보내드려요."
-            enableVibration(true)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "태동 미기록 확인 알림",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "설정한 기준 시간 동안 태동 기록이 없을 때 확인 알림을 보내드려요."
+                enableVibration(true)
+            }
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
+        if (manager.getNotificationChannel(CHANNEL_ID_MORNING) == null) {
+            val morningChannel = NotificationChannel(
+                CHANNEL_ID_MORNING,
+                "아침 기상 태동 리마인드",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "설정한 기상 시각에 오늘 첫 태동 기록이 없으면 다정한 확인 알림을 보내드려요."
+                enableVibration(true)
+            }
+            manager.createNotificationChannel(morningChannel)
+        }
+    }
+
+    private fun formatBabyPossessive(rawName: String?): String {
+        val name = rawName?.trim().orEmpty().ifBlank { "우리 아기" }
+        val lastChar = name.lastOrNull() ?: return "우리 아기의"
+        val code = lastChar.code
+        return if (code in 0xAC00..0xD7A3 && (code - 0xAC00) % 28 > 0) {
+            "${name}이의"
+        } else {
+            "${name}의"
+        }
+    }
+
+    fun buildMorningReminderBody(babyName: String?): String {
+        return "${formatBabyPossessive(babyName)} 아침 첫 움직임은 느끼셨나요? 기상 후 가볍게 태동을 확인해 보세요."
     }
 
     fun areNotificationsPermitted(context: Context): Boolean {
@@ -103,6 +132,62 @@ object NotificationHelper {
 
     fun cancelInactivityNotification(context: Context) {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_INACTIVITY)
+    }
+
+    fun showMorningReminderNotification(
+        context: Context,
+        babyName: String?,
+        isTest: Boolean = false
+    ): Boolean {
+        ensureChannel(context)
+        if (!areNotificationsPermitted(context)) return false
+
+        val bodyText = buildMorningReminderBody(babyName)
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openAppPending = PendingIntent.getActivity(
+            context,
+            if (isTest) 2005 else 2004,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID_MORNING)
+            .setSmallIcon(R.drawable.ic_notification_heart)
+            .setColor(0xFFE88D82.toInt())
+            .setContentTitle("좋은 아침이에요! ☀️")
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openAppPending)
+
+        if (!isTest) {
+            val quickKickIntent = Intent(context, FetalMovementWidgetProvider::class.java).apply {
+                action = FetalMovementWidgetProvider.ACTION_ADD_KICK
+            }
+            val quickKickPending = PendingIntent.getBroadcast(
+                context,
+                2006,
+                quickKickIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "태동 +1 기록", quickKickPending)
+        }
+
+        val notificationId = if (isTest) NOTIFICATION_ID_MORNING_TEST else NOTIFICATION_ID_MORNING
+        return try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun cancelMorningReminderNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID_MORNING)
     }
 
     fun showTestNotification(context: Context): Boolean {

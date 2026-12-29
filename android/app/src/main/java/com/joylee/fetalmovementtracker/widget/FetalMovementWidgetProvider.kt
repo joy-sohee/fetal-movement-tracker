@@ -26,6 +26,7 @@ class FetalMovementWidgetProvider : AppWidgetProvider() {
                 val repo = FetalMovementRepository.getInstance(context)
                 repo.addWidgetKick()
                 NotificationHelper.cancelInactivityNotification(context)
+                NotificationHelper.cancelMorningReminderNotification(context)
                 updateAllWidgets(context)
                 FetalMovementWorkScheduler.ensurePeriodicWork(context)
                 FetalMovementWorkScheduler.rescheduleThresholdCheck(context)
